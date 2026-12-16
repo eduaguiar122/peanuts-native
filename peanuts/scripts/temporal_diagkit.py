@@ -570,7 +570,10 @@ def analyze(path):
         if m["verified_pairs"]!=31:
             issues.append(f"motion_{i}")
         if (meta.get("temporal_schema",0)>=6 or r["events"]["witness"]):
-            if len(m["witnesses"])!=31 or m["unmatched_witness_frames"]:
+            # A skipped CPU estimate or a history reset produces no witnesses.
+            # A missing row of an otherwise accepted field is a different failure.
+            if (len(m["witnesses"])!=m["verified_pairs"] or m["witness_errors"]
+                    or m["unmatched_witness_frames"] or m["gates"]["witness"]):
                 issues.append(f"witness_{i}")
             hud = r["hud_passes"]
             if hud["reported_frames"]!=32 or hud["incomplete_frames"]:
