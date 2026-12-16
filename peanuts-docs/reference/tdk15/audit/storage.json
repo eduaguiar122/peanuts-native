@@ -1,0 +1,74 @@
+{
+  "original": {
+    "sha256": "00205ab0711d96bab02a55f38d38c9face3f1540e0a39feb54b323533254718d",
+    "bytes": 165888000,
+    "scene": {
+      "different_bytes": 0,
+      "different_pixels": 0,
+      "mae": 0.0,
+      "peak": 0.0
+    },
+    "history": {
+      "different_bytes": 0,
+      "different_pixels": 0,
+      "mae": 0.0,
+      "peak": 0.0
+    },
+    "history_weight_changes": 0,
+    "active": [
+      0,
+      1996307,
+      1996304,
+      0,
+      0
+    ]
+  },
+  "packed_luma": {
+    "sha256": "00205ab0711d96bab02a55f38d38c9face3f1540e0a39feb54b323533254718d",
+    "bytes": 165888000,
+    "scene": {
+      "different_bytes": 0,
+      "different_pixels": 0,
+      "mae": 0.0,
+      "peak": 0.0
+    },
+    "history": {
+      "different_bytes": 0,
+      "different_pixels": 0,
+      "mae": 0.0,
+      "peak": 0.0
+    },
+    "history_weight_changes": 0,
+    "active": [
+      0,
+      1996307,
+      1996304,
+      0,
+      0
+    ]
+  },
+  "packed_luma_ycocg": {
+    "sha256": "5204df88577a6bfbed71ca69343958dbe1097e9d82f9373a2c8557d3e5f8645f",
+    "bytes": 165888000,
+    "scene": {
+      "different_bytes": 28591906,
+      "different_pixels": 10361069,
+      "mae": 0.0005605233023403052,
+      "peak": 0.00335693359375
+    },
+    "history": {
+      "different_bytes": 27389567,
+      "different_pixels": 10348880,
+      "mae": 0.00035524090907034374,
+      "peak": 0.002197265625
+    },
+    "history_weight_changes": 0,
+    "active": [
+      0,
+      1996307,
+      1996304,
+      0,
+      0
+    ]
+  }
+}

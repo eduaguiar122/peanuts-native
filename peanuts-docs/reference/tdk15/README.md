@@ -1,5 +1,7 @@
 # Temporal DiagKit dev15 · SGSR2 em saída privada
 
+**[Auditoria do aparelho e ensaio de armazenamento](audit/README.md)**
+
 A dev15 executa Convert, Activate e Upscale do Snapdragon GSR2 durante a coleta no caminho NVN clássico. A imagem calculada é privada. A tela continua no caminho já configurado. A câmera é confirmada após a conclusão do trabalho da GPU, quando apresentar o resultado poderia combinar uma cena atrasada com outra interface.
 
 Esta prévia testa a captura em Age of Calamity, no Galaxy S24 Ultra. Ainda não há resultado da dev15 no aparelho. O objetivo é uma fonte estável de 30 FPS com tela a 60 Hz. Cada quadro real tem 33,33 ms, dois períodos de 16,67 ms. O kit registra os alvos e preserva as configurações do sistema. A geração de quadros fica desligada no teste.
