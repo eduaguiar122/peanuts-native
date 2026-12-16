@@ -481,6 +481,27 @@ def upload_intervals(events, mode):
                 prepare_gw_ms=dict(mean=sum(times)/len(times), p50=times[31], p95=times[60], maximum=times[-1]))
 
 
+# Mode C replaces the 1440x810 -> 1920x1080 pass that only this Resolution
+# scale creates; at any other scale every frame stops at the reader gate.
+SGSR_SCALE="810p-1080p"
+
+
+def launch_scale(log, metadata):
+    """The run's DM_RES_SCALE: the launch log's last env line, "1" when its env lists none."""
+    if log is not None:
+        scale, env = None, False
+        with Path(log).open("rb") as source:
+            for raw in source:
+                if raw.startswith(b"[nxlaunch] env "):
+                    env = True
+                    if raw.startswith(b"[nxlaunch] env DM_RES_SCALE="):
+                        scale = raw.split(b"=",1)[1].strip().decode("ascii","replace")
+        if env:
+            return scale or "1"
+    value = metadata.get("scale")
+    return value if value and value!="unknown" else None
+
+
 def audit(archive, log, output):
     meta, events = load(archive)
     if meta.get("temporal_schema") not in (6,7,8) or meta.get("truncated") or meta.get("malformed"):
@@ -535,6 +556,9 @@ def audit(archive, log, output):
     if sum(p["dense"]["ok"] for p in phases.values()) != int(meta["camera_fields_ok"]):
         raise ValueError("Producer and offline validation disagree")
     issues = report["coverage_issues"]
+    scale = launch_scale(log, meta["metadata"])
+    if test_mode=="sgsr" and scale is not None and scale!=SGSR_SCALE:
+        issues.append("scale")
     if meta["temporal_schema"]>=7:
         for i,phase in phases.items():
             if phase["composition_gates"]["ordered_samples"]!=3:
@@ -542,6 +566,8 @@ def audit(archive, log, output):
     result=dict(records=len(events),schema=meta["temporal_schema"],output=output,coverage_issues=issues,phases=phases)
     if test_mode:
         result["test_mode"]=test_mode
+    if scale is not None:
+        result["scale"]=scale
     if slots==64:
         result["producer_status"]=meta["metadata"].get("capture_status")
         result["motion_pairs"]={k:sum(p["motion_pairs"][k] for p in phases.values())

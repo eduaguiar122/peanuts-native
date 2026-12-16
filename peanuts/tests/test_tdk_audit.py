@@ -224,6 +224,19 @@ class TestAudit(unittest.TestCase):
                  for i,(n,w,l) in enumerate(((5,2,1),(5,1,2),(1,0,0),(0,0,0)))}
         self.assertEqual(audit.comparison(pairs,"alt"),dict(win=1,loss=1,tie=1,no_overlap=1))
 
+    def test_launch_scale(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            log=Path(d)/"run.log"
+            log.write_bytes(b"[nxlaunch] env DM_CTL=x\n[vk] tdk: begin phase=1\n")
+            self.assertEqual(audit.launch_scale(log,{"scale":"unknown"}),"1")
+            log.write_bytes(b"[nxlaunch] env DM_RES_SCALE=1.5\n[nxlaunch] env DM_RES_SCALE=810p-1080p\n")
+            self.assertEqual(audit.launch_scale(log,{}),"810p-1080p")
+            log.write_bytes(b"[vk] tdk: begin phase=1\n")
+            self.assertEqual(audit.launch_scale(log,{"scale":"1"}),"1")
+            self.assertIsNone(audit.launch_scale(log,{"scale":"unknown"}))
+        self.assertEqual(audit.launch_scale(None,{"scale":"810p-1080p"}),"810p-1080p")
+
     def test_mismatched_sources(self):
         with patch.object(audit,"load",side_effect=[({"temporal_schema":6},[1]),
                                                     ({"unverified_log":True},[2])]):
