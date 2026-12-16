@@ -20,9 +20,10 @@ final class TemporalDiagKit {
     private static File session;
     private static void show(GameActivity a,String s) {Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
     static void open(GameActivity a,String id) {
+        // A dialog takes the window focus, and the next focus check would interrupt the run it asks to wait for.
+        if(active) { show(a,"Captura em andamento · "+sent+" de 4 fases solicitadas. Volte ao jogo."); return; }
         AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("Temporal DiagKit");
-        if(active) dialog.setMessage("Captura em andamento. Volte ao jogo e aguarde as quatro fases.");
-        else if(exporting) dialog.setMessage("Preparando o ZIP…");
+        if(exporting) dialog.setMessage("Preparando o ZIP…");
         else {
             if(sent==0) {
                 dialog.setMessage("A · Referência — jogue 15 s antes de iniciar. Mantenha 810p → 1080p, 30 FPS, painel a 60 Hz e geração de quadros desligada.\n\nB · Movimento — coleta sem reconstrução.\nC · SGSR2 — mesma coleta e teste em saída privada. A tela mantém a imagem do jogo.\n\nEscolha um modo por execução. Siga os quatro avisos com o HUD visível. O ZIP contém dados do aparelho, matrizes, amostras e tempos. Guarde também o log.");
