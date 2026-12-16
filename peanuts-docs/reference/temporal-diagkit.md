@@ -1,5 +1,7 @@
 # Temporal DiagKit · dev12
 
+**[Dev13 · Contrato, protótipo e verificação](tdk13/README.md)** · [Roteiro de revisão](tdk13/CLAUDE.md). Os valores de memória e o esquema abaixo descrevem a dev12.
+
 ## Objetivo e uso no Android
 
 Esta build de diagnóstico captura sinais dentro do renderizador Vulkan. Ela mantém a imagem e a câmera do jogo sob controle do jogo. Não ativa reconstrução temporal, jitter artificial ou geração de vetores de objetos. A gravação pode custar tempo de CPU e GPU.

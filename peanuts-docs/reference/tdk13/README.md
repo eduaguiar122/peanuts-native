@@ -46,3 +46,32 @@ Reproduzir primeiro o caso que falhou. Ajustar somente a variável implicada. Re
 ## 5. Reinício condicionado
 
 Interromper o caminho experimental se depender de números de passe fixos, se misturar vistas ou se exigir alterar a apresentação para produzir a prova que falta. Preservar resultados, testes e a causa identificada. Abrir uma ramificação nova a partir de tdk-dev12-audit ou do último ponto comprovado. Reaplicar só as mudanças mínimas que passam nos controles e comparar com o caso que motivou o reinício. Não apagar a tentativa original nem perder o histórico. Um intervalo de uso da ferramenta não é motivo para reescrever o projeto.
+
+## Resultado da implementação e ponto de retomada
+
+[Revisão independente para Claude Code](CLAUDE.md) · [Uso geral e arquitetura anterior](../temporal-diagkit.md)
+
+O APK de teste 0.2.1-dev13 foi compilado em 0dc6be17 para arm64-v8a, pacote dev.nxnative.android.peanutsdev, código 200112, depurável. A assinatura usa o mesmo certificado da dev12. A primeira comparação encontrou dois documentos da auditoria anterior em tools.zip. Após excluir esses dois caminhos do empacotamento, os arquivos de assets/pack/ ficaram idênticos aos da dev12, inclusive a versão d72530449ae20309. Nenhuma alteração ao perfil ou à tradução dos shaders. Use o pack existente. Não desinstale o app nem apague dados.
+
+- O plano antecipado usa mais 14.768 bytes por quadro reservado, 1.890.304 bytes para 128 quadros. A leitura esparsa original vai diretamente ao plano reservado. Os dois planos de reuso continuam separados.
+- Na dev12 havia uma cadeia candidata em 12/12 quadros com grafo. Só 5/12 continham eventos de cor da base e de todos os passes candidatos na mesma vista. A seleção dependia em parte dos passes do quadro anterior. A dev13 reserva até 12 leituras extras por quadro com grafo para uma única saída elegível RGBA8 de pelo menos 1280×720, incluindo regravações. Isso adiciona até 103.680 bytes de staging de cor. Há custos adicionais de comandos, barreiras e exportação. O filtro de elegibilidade continua ativo.
+- O esquema 7 preserva os 45 pares centrais D24 e as classes dos 3.645 pontos por quadro aceito, além dos valores RGB em grades elegíveis. A contagem de grades na interface inclui todas as vistas amostradas com RGB. Só a análise offline verifica a cadeia. O ZIP contém amostras do jogo e dados do aparelho. Mantenha-o privado.
+- A elegibilidade da composição exige a mesma vista de Z no passe inicial, na última escrita e na leitura tardia. O analisador confere a ordem do grafo, identifica conflitos locais e separa as grades ordenadas das hipóteses sem dados suficientes. Uma divergência de Z indica que os dois momentos não são intercambiáveis naquela posição. Igualdade parcial não comprova equivalência da cena.
+
+### Verificações realizadas
+
+- O relatório da dev12 foi reproduzido byte a byte com os 11.115 eventos do ZIP e do log. Os resultados de 116/124 pares de câmera pertencem à dev12.
+- Passaram 10 testes do auditor, 2 de integração Polar, 26 de controle, regressões de escala, módulos e sessões anteriores. A simulação C com UBSan e exportação Java cobriu reuso dos planos, callbacks atrasados, última escrita sem nova leitura e adulteração do ZIP. Dois ensaios em Vulkan por software compararam 3 campos sintéticos de 1440×810 com 3.320 verificações de CPU por ensaio. O maior erro nesses pontos foi 0 px.
+- Em ensaio separado, a estrutura dos eventos da dev12 recebeu valores de Z e RGB **sintéticos**. A exportação Java e a análise do ZIP contra o log reconheceram 128 comparações e 12 cadeias com a mudança injetada. As lacunas de câmera das fases 1 e 4 permaneceram visíveis. Esse teste verifica a lógica, sem medir o jogo na dev13.
+- Os fluxos simulados de toque, interrupção, continuação e exportação foram testados em Chromium a 880×400, 780×360, 640×320 e 390×840. O APK passou em Gradle, apksigner, inspeção do manifesto, integridade do ZIP e presença dos eventos na biblioteca nativa.
+
+### Próxima verificação no Galaxy S24 Ultra
+
+A dev13 ainda não foi iniciada em hardware. Não há medição de estabilidade, cadência ou temperatura dessa versão com Turnip ou com o driver de sistema. A meta é 1920×1080 a 30 FPS. Compare com a dev12 mantendo driver, refrigeração, limite de FPS, cena e escala. Desative a geração de quadros. Após o carregamento, abra **Temporal DiagKit → Iniciar** no painel em jogo. Siga os avisos por cerca de 30 segundos.
+
+1. Mantenha a câmera parada.
+2. Gire lentamente, inclusive na vertical.
+3. Mova o personagem com a câmera fixa.
+4. Entre em combate com HUD visível.
+
+Após o último aviso, volte a **Temporal DiagKit → Compartilhar ZIP**. Se perder o foco, retome em **Continuar**. Se necessário, compartilhe a parte já obtida antes de reiniciar. Guarde também o log da mesma execução para conferência. Sem Termux, root ou captura externa. Antes de planejar nova coleta, avalie as lacunas com o roteiro de revisão. A condição de reinício da etapa 5 ainda não foi observada.
