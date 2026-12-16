@@ -4,7 +4,7 @@
 #include <unistd.h>
 enum { TD_PREFIX=1024, TD_PRIMARY=TD_PREFIX*VP_BIND, TD_UB=2*TD_PRIMARY, TD_Z=TD_PATCH*TD_PATCH*4,
        TD_STENCIL=TD_POINTS*TD_Z, TD_PLANES=2, TD_PLANE=(TD_STENCIL+TD_POINTS*4+15)&~15,
-       TD_SIZE=TD_UB+TD_PLANES*TD_PLANE,
+       TD_ANCHOR=TD_UB+TD_PLANES*TD_PLANE, TD_SIZE=TD_ANCHOR+TD_PLANE,
        TD_COUNT=TD_FRAMES*TD_PHASES };
 static unsigned long long td_time(void) {
     struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
@@ -22,7 +22,7 @@ typedef struct {
     unsigned sources,slot[2],confirmed,mrt,motion_pass,stamp;
     const char *reason;
     const uint8_t *sample;
-    unsigned has_stencil;
+    unsigned has_stencil, anchor_pass;
     uint64_t guest_size[VP_BIND], bound_size[VP_BIND];
     unsigned mask[VP_BIND], draw[VP_BIND], elem[VP_BIND], seen[VP_BIND], rotated[VP_BIND];
     unsigned region[VP_BIND], source[VP_BIND], fmt, reverse, origin, flip_y, bad, absent, unmapped, pending, over, pass;
@@ -85,7 +85,7 @@ static int td_tick(void) {
     tc_frame();
     td.start=td_time();
     if (!tdw.step) {
-        TDLOG("begin","schema=6 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u",TD_FRAMES,TD_SIZE*TD_COUNT,
+        TDLOG("begin","schema=7 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u",TD_FRAMES,TD_SIZE*TD_COUNT,
             V.props.apiVersion,V.props.driverVersion,V.props.vendorID,V.props.deviceID);
     } else { td.target=profile; td.score=td_score(profile); }
     return 1;
@@ -364,7 +364,13 @@ static void td_end(void) {
         }
     }
     if (take_z) {
+        // Keep the exact copy paired with tv_record, even if later passes
+        // wrap the late probe ring. Never retain a pointer to the dense scratch.
         td_tmp.depth_off=TD_UB+(td_tmp.planes++%TD_PLANES)*TD_PLANE;
+        if (td_tmp.mrt && !td_tmp.motion_pass) {
+            td_tmp.anchor_pass=td.passes;
+            td_tmp.depth_off=TD_ANCHOR;
+        }
         td_tmp.depth_submit=0; td_tmp.pass=td.passes;
         p->stencil=td_tmp.has_stencil && !!R.sf;
     }
@@ -416,9 +422,39 @@ static void td_compare(const td_snapshot *a,const td_snapshot *b) {
         td_time(),(int)gettid(),y->v.shot,(unsigned long long)y->v.frame,(unsigned long long)x->v.frame,gate,common,n,
         counts[0],counts[1],counts[2],counts[3],counts[4],checked?err/checked:0,n?dx/n:0,n?dy/n:0,n?mag/n:0,grid);
 }
+static void td_depth_span(const td_snapshot *s) {
+    const vp_job *p=&s->job;
+    const char *gate=s->discontinuity?"view":
+        s->fmt!=VK_FORMAT_D24_UNORM_S8_UINT || !s->reverse?"unsupported":
+        !s->anchor_pass || s->anchor_pass!=s->motion_pass?"missing":
+        s->last_write>=s->pass?"stale":
+        s->depth_off==TD_ANCHOR || s->last_write<=s->anchor_pass?"single":"ok";
+    unsigned count[TD_CLASSES]={0};
+    char grid[TD_POINTS+1]="", centers[TD_POINTS*12+1]="";
+    if (!strcmp(gate,"ok")) {
+        for (unsigned i=0;i<TD_POINTS*TD_PATCH*TD_PATCH;i++) {
+            uint32_t a,b;
+            memcpy(&a,p->data+TD_ANCHOR+4*i,4);
+            memcpy(&b,p->data+s->depth_off+4*i,4);
+            unsigned k=td_zclass(a,b);
+            count[k]++;
+            if (i%(TD_PATCH*TD_PATCH)==TD_PATCH*TD_PATCH/2) {
+                unsigned j=i/(TD_PATCH*TD_PATCH);
+                grid[j]="cagesnf"[k];
+                snprintf(centers+12*j,13,"%06x%06x",a&0xffffffu,b&0xffffffu);
+            }
+        }
+    }
+    VLOG("tdk: depth_span ns=%llu tid=%d phase=%u f=%llu gate=%s early=%u last_write=%u late=%u clear=%u appeared=%u gone=%u equal=%u small=%u nearer=%u farther=%u centers=%s d24=%s",
+        td_time(),(int)gettid(),p->v.shot,(unsigned long long)p->v.frame,gate,s->anchor_pass,
+        s->last_write,s->pass,count[TD_CLEAR],count[TD_APPEARED],count[TD_GONE],count[TD_EQUAL],
+        count[TD_SMALL],count[TD_NEARER],count[TD_FARTHER],grid[0]?grid:"none",centers[0]?centers:"none");
+}
+
 static void td_complete(void *arg) {
     td_snapshot *s=arg;
     vp_job *p=&s->job;
+    td_depth_span(s);
     vp_vote_stride(p,TD_PREFIX,s->reverse);
     s->confirmed=s->sources==2 && p->valid && tv_same(&s->early,&p->camera);
     unsigned mismatch=0;

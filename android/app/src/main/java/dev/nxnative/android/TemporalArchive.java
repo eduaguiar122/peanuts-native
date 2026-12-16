@@ -46,7 +46,7 @@ final class TemporalArchive {
         Map<String,Integer> counters=new TreeMap<>();
         int[] frames=new int[5], poses=new int[5];
         int[] captured=new int[5];
-        int records=0, bad=0, fieldsOk=0, witnessRows=0, expectedRows=0; boolean capped=false;
+        int colors=0, spans=0, records=0, bad=0, fieldsOk=0, witnessRows=0, expectedRows=0; boolean capped=false;
         StringBuilder trace=new StringBuilder("{\"traceEvents\":[");
         File tmp=File.createTempFile("tdk-",".part",target.getParentFile());
         try {
@@ -86,6 +86,8 @@ final class TemporalArchive {
                         if(count<1 || count>7) bad++;
                         else expectedRows+=(int)count;
                     }
+                    if(kind.equals("depth_span") && "ok".equals(fields.get("gate"))) spans++;
+                    if(kind.equals("color") && fields.getOrDefault("rgb","").length()==270) colors++;
                     if(kind.equals("witness")) witnessRows++;
                     if(kind.equals("frame") && "recorded".equals(fields.get("status"))) captured[phase]++;
                     if(kind.equals("frame")) {
@@ -105,17 +107,17 @@ final class TemporalArchive {
                 counters.forEach((k,v)->metrics.add("{\"name\":\"tdk."+k+"\",\"description\":\"events\",\"type\":\"counter\",\"value\":"+v+"}"));
                 put(out,"metrics.json",metrics.toString());
                 put(out,"trace.json",trace.append("]}").toString());
-                boolean partial=bad>0 || capped || expectedRows!=witnessRows || fieldsOk!=124;
+                boolean partial=colors==0 || spans!=128 || bad>0 || capped || expectedRows!=witnessRows || fieldsOk!=124;
                 for(int phase=1;phase<=4;phase++)
                     partial|=frames[phase]!=33 || captured[phase]!=32 || poses[phase]!=32;
                 meta.put("capture_status",partial?"partial":"recorded");
-                put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":6,\"metadata\":"+object(meta)+
+                put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":7,\"metadata\":"+object(meta)+
                     ",\"records\":"+records+",\"malformed\":"+bad+",\"truncated\":"+capped+
                     ",\"frames_including_discovery\":"+Arrays.toString(frames)+",\"camera_fields_ok\":"+fieldsOk+",\"consensus\":"+Arrays.toString(poses)+"}");
             }
             if(tmp.length()>LIMIT || !tmp.renameTo(target)) throw new IOException("Falha ao gravar o ZIP");
         } finally { tmp.delete(); }
-        return fieldsOk+"/124 pares aceitos pelo produtor · matrizes por fase "+poses[1]+" / "+poses[2]+" / "+poses[3]+" / "+poses[4]+
+        return spans+"/128 comparações de Z · "+colors+" grades RGB · "+fieldsOk+"/124 pares de movimento"+
             ("partial".equals(meta.get("capture_status"))?" · captura parcial":"");
     }
 }

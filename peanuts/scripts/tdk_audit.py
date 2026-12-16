@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Cross-check a schema 6 TDK archive with its launch log. Output aggregates only."""
+"""Cross-check a schema 6 or 7 TDK archive with its launch log. Output aggregates only."""
 import argparse
 from collections import Counter, defaultdict
 import json
+import re
 from pathlib import Path
 
 from temporal_diagkit import analyze, load
@@ -23,7 +24,7 @@ def destination(desc):
     return view(serial, gen, size, mip, layer, layers), fmt
 
 
-def candidate_chain(events, render, output):
+def candidate_chain(events, render, output, path=None):
     """Check a local observed C0 chain. Never infer a writer across frames.
 
     Start at the first blend candidate on the last candidate's view. Trace
@@ -90,12 +91,14 @@ def candidate_chain(events, render, output):
             return number, p
         return None
 
+    chain=[]
     fmt = None
     for size in (output, render):
         found = writer(start, target, fmt)
         if not found:
             return "missing_writer"
         start, p = found
+        chain.append((start,destination(p["pass"][0])))
         if len(p["draw"]) != 1 or len(p["edges"]) != 1:
             return "ambiguous_operation"
         draw, edge = p["draw"][0], p["edges"][0]
@@ -109,7 +112,110 @@ def candidate_chain(events, render, output):
                 (rw,aspect,levels) != ("0","1","1")):
             return "ambiguous_view"
         target = source
-    return "observed" if writer(start,target,fmt) else "missing_source"
+    source = writer(start,target,fmt)
+    if not source:
+        return "missing_source"
+    if path is not None:
+        path.update(scene=source[0], base=chain[0][0], destination=chain[0][1],
+                    overlays=sorted(int(o["p"]) for o in overlays))
+    return "observed"
+
+
+def scene_alignment(frame, pose, path, grid):
+    """Only compare ordered, same-frame, same-view observations. No HUD label."""
+    if not grid:
+        return "depth_unavailable", {}
+    if int(pose["p"]) >= path["scene"]:
+        return "depth_not_before_scene", {}
+    if any(k=="frame" and int(r.get("hud_lost",0)) for k,r in frame):
+        return "hud_incomplete", {}
+    early, last, late = (int(pose[k]) for k in ("motion_pass","last_write","p"))
+    expected = "/".join((pose["serial"],pose["gen"],pose["vk"],pose["rect"],"0",pose["layer"],"1"))
+    # Cross-check the producer against the render graph. Delayed callbacks
+    # may arrive in any order. The recorded render passes must be sequential.
+    if not 0 < early < last < late:
+        return "depth_order", {}
+    next_pass, opened = early, None
+    for kind,r in frame:
+        if kind not in ("pass","close") or not early<=int(r["p"])<=path["scene"]:
+            continue
+        n=int(r["p"])
+        if n!=next_pass or (kind=="pass")!=(opened is None):
+            return "depth_graph_gap", {}
+        if kind=="pass":
+            opened=r
+            if n in (early,last,late) and (r.get("D0")!=expected or r["area"]!=pose["rect"]):
+                return "depth_view", {}
+        else:
+            if n in (early,last,late) and (r.get("zwrite")!=str(int(n==last)) or int(r["storage"])):
+                return "depth_write", {}
+            if n>last and opened.get("D0","").split("/")[0]==pose["serial"] and r.get("zwrite")!="0":
+                return "depth_write", {}
+            next_pass+=1
+            opened=None
+    if next_pass!=path["scene"]+1:
+        return "depth_graph_gap", {}
+    target, fmt = path["destination"]
+    serial, gen, size, mip, layer = target
+    if fmt not in ("37","43") or mip!="0":
+        return "unsupported_view", {}
+    sequence = [path["base"],*path["overlays"]]
+    if sequence!=sorted(set(sequence)):
+        return "ambiguous_overlay", {}
+    # Reject unaccounted writes between the observed pre-blend pass and the last candidate.
+    opened = False
+    step = 0
+    samples = defaultdict(list)
+    for kind,r in frame:
+        if kind=="pass" and int(r["p"])==sequence[0]:
+            opened=True
+        if opened:
+            if kind=="pass":
+                n=int(r["p"])
+                if n!=sequence[0]+step:
+                    return "pass_gap", {}
+                step+=1
+                for k,v in r.items():
+                    if k.startswith("C") and v.split("/")[0]==serial:
+                        if n not in sequence or k!="C0" or destination(r)!=(target,fmt):
+                            return "intervening_write", {}
+            if kind=="edges" and r["stage"]=="5" and (int(r["limited"]) or int(r["unresolved"])):
+                return "unknown_store", {}
+            if kind=="edges" and any(r["b"+str(i)].split("/")[2:4]==["1",serial]
+                                     for i in range(int(r["count"]))):
+                return "intervening_write", {}
+            if kind=="close" and int(r["p"]) in sequence:
+                if int(r["storage"]) or int(r["discard"]) & 1:
+                    return "invalid_store", {}
+                if int(r["p"])==sequence[-1]:
+                    opened=False
+        if kind=="color" and r["slot"]=="0" and int(r["p"]) in sequence:
+            samples[int(r["p"])].append(r)
+    if opened or step!=sequence[-1]-sequence[0]+1:
+        return "pass_gap", {}
+    values=[]
+    for n in sequence:
+        if len(samples[n])!=1:
+            return "missing_or_duplicate_color", {}
+        r=samples[n][0]
+        if ((r["serial"],r["gen"],r["rect"],r["layer"],r["vk"])!=(serial,gen,size,layer,fmt)
+                or r["valid"]!="45" or r["channels"]!="4" or not re.fullmatch("[0-9a-f]{270}",r["rgb"])):
+            return "invalid_color", {}
+        values.append(bytes.fromhex(r["rgb"]))
+    counts=Counter()
+    for j,label in enumerate(grid):
+        # Exact RGB code change at a normalized grid center, not perceived brightness.
+        delta=[max(abs(a[t]-b[t]) for t in range(3*j,3*j+3))
+               for a,b in zip(values,values[1:])]
+        changed=any(delta)
+        moved=label in "agnf"
+        counts["points"]+=1
+        counts["color_changed"]+=changed
+        counts["depth_changed"]+=moved
+        counts["both_changed"]+=changed and moved
+        counts["max_code_step_sum"]+=max(delta)
+        counts["returned_to_base"]+=changed and values[0][3*j:3*j+3]==values[-1][3*j:3*j+3]
+    return "ordered_samples",counts
 
 
 def comparison(rows, key):
@@ -121,7 +227,8 @@ def comparison(rows, key):
     return counts
 
 
-def summarize(phase, events, output):
+def summarize(phase, events, output, schema=6):
+    alignment, stats = Counter(), Counter()
     m = phase["camera_motion"]
     probes = Counter()
     peak = 0.
@@ -133,7 +240,7 @@ def summarize(phase, events, output):
         by_frame[int(row["f"])].append((kind,row))
     chains, overlays, pending, controls = Counter(),Counter(), Counter(), Counter()
     z_gap = []
-    for frame in by_frame.values():
+    for f,frame in by_frame.items():
         poses = [r for k,r in frame if k=="pose"]
         if len(poses) != 1 or poses[0]["consensus"]!="1":
             continue
@@ -141,7 +248,13 @@ def summarize(phase, events, output):
         z_gap.append(int(pose["last_write"])-int(pose["motion_pass"]))
         hits = sum(k=="hud" and r["area"]==output for k,r in frame)
         overlays[hits]+=1
-        chains[candidate_chain(frame,pose["rect"],output)]+=1
+        path={}
+        chain=candidate_chain(frame,pose["rect"],output,path)
+        chains[chain]+=1
+        if schema>=7 and chain=="observed":
+            state, measured=scene_alignment(frame,pose,path,phase["depth_spans"]["grids"].get(f))
+            alignment[state]+=1
+            stats.update(measured)
         ubo = [r for k,r in frame if k=="ubo"]
         if pose["motion_status"]=="cpu":
             pending["frames"]+=1
@@ -157,7 +270,7 @@ def summarize(phase, events, output):
     paired = {}
     for key,counts in m["paired"].items():
         paired[key] = dict(counts,frame_results=comparison(m["paired_by_frame"],key))
-    return dict(last_depth_write_minus_motion_pass=[min(z_gap),max(z_gap)] if z_gap else None,
+    result = dict(last_depth_write_minus_motion_pass=[min(z_gap),max(z_gap)] if z_gap else None,
                 draws=draws,poses=phase["poses"],late=phase["pair_gates"],dense=m["gates"],flip_y=m["flip_y"],
                 samples=m["samples"],coverage=m["depth_coverage"],agreement=m["depth_agreement"],
                 paired=paired,witnesses=probes,max_replay_error_px=peak if probes else None,
@@ -169,13 +282,21 @@ def summarize(phase, events, output):
                 observed_chains=chains,graph_dropped=phase["graph"]["stats"]["dropped"])
 
 
+    if schema>=7:
+        result.update(depth_gates=phase["depth_spans"]["gates"],
+                      depth_samples=phase["depth_spans"]["samples"],
+                      composition_gates=alignment,composition_samples=stats)
+    return result
+
+
 def audit(archive, log, output):
     meta, events = load(archive)
-    if meta.get("temporal_schema") != 6 or meta.get("truncated") or meta.get("malformed"):
-        raise ValueError("Expected intact schema 6 archive")
-    info, plain = load(log)
-    if not info.get("unverified_log") or not events or plain != events:
-        raise ValueError("Archive and launch log events differ")
+    if meta.get("temporal_schema") not in (6,7) or meta.get("truncated") or meta.get("malformed"):
+        raise ValueError("Expected intact schema 6 or 7 archive")
+    if log is not None:
+        info, plain = load(log)
+        if not info.get("unverified_log") or not events or plain != events:
+            raise ValueError("Archive and launch log events differ")
     report = analyze(archive)
     groups = defaultdict(list)
     for kind,row in events:
@@ -186,16 +307,24 @@ def audit(archive, log, output):
         if (steps!=list(range(33)) or phase["duplicate_keys"] or phase["missing_frames"]
                 or phase["recorded_without_callback"] or phase["poses"]!=32):
             raise ValueError(f"Incomplete frame records in phase {i}")
-        phases[i] = summarize(phase,groups[i],output)
+        phases[i] = summarize(phase,groups[i],output,meta["temporal_schema"])
     if sum(p["dense"]["ok"] for p in phases.values()) != int(meta["camera_fields_ok"]):
         raise ValueError("Producer and offline validation disagree")
-    return dict(records=len(events),schema=6,output=output,coverage_issues=report["coverage_issues"],phases=phases)
+    issues = report["coverage_issues"]
+    if meta["temporal_schema"]>=7:
+        for i,phase in phases.items():
+            if phase["composition_gates"]["ordered_samples"]!=3:
+                issues.append(f"composition_{i}")
+    result=dict(records=len(events),schema=meta["temporal_schema"],output=output,coverage_issues=issues,phases=phases)
+    if meta["temporal_schema"]>=7 or log is None:
+        result["log_cross_checked"]=log is not None
+    return result
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("archive",type=Path)
-    cli.add_argument("log",type=Path)
+    cli.add_argument("log",type=Path,nargs="?")
     cli.add_argument("--output-size",default="1920x1080")
     args = cli.parse_args()
     print(json.dumps(audit(args.archive,args.log,args.output_size),indent=2,allow_nan=False,sort_keys=True))

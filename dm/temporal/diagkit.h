@@ -46,4 +46,16 @@ static inline unsigned td_check(const float *patch,float dx,float dy,float z,flo
     *error=fabsf(pred-z);
     return *error<.01f*z+1e-5f?TD_AGREE:TD_MISMATCH;
 }
+// D24 reverse Z, compared at the same location in two passes of ONE frame.
+// Zero is the clear value. Use integer thresholds to avoid fast-math drift.
+enum { TD_CLEAR, TD_APPEARED, TD_GONE, TD_EQUAL, TD_SMALL, TD_NEARER, TD_FARTHER, TD_CLASSES };
+static inline unsigned td_zclass(uint32_t a, uint32_t b) {
+    a &= 0xffffffu; b &= 0xffffffu;
+    if (!a) return b ? TD_APPEARED : TD_CLEAR;
+    if (!b) return TD_GONE;
+    if (a==b) return TD_EQUAL;
+    uint32_t hi=a>b?a:b, delta=hi-(a>b?b:a);
+    if (100000ull*delta<=1000ull*hi+0xffffffu) return TD_SMALL;
+    return b>a ? TD_NEARER : TD_FARTHER;
+}
 #endif

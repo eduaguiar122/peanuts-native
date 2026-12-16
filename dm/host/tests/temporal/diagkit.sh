@@ -39,6 +39,9 @@ assert negative[1]["unverified_center_tracks"] and not negative[1]["jitter_from_
 assert negative[2]["pair_gates"]["view"]>=2
 assert negative[3]["pair_gates"]["stale_depth"]==2
 assert negative[4]["recorded_without_callback"]==1
+assert negative[4]["depth_spans"]["gates"]["ok"]==1
+assert negative[4]["depth_spans"]["samples"]["appeared"]==1
+assert negative[3]["depth_spans"]["gates"]["stale"]==1
 p=analyze(s/"testkit.zip")['phases']
 assert p==analyze(s/"replay.log")['phases']
 print([ (v['poses'],v['pair_gates'],v['longest_run_with_depth_test']) for v in p.values()])
@@ -50,6 +53,8 @@ assert sum(x["second_same_vp"] for x in p[1]["bindings"].values())==32
 assert sum(x["second_other_vp"] for x in p[2]["bindings"].values())==32
 assert p[1]['scope']==dict(discontinuity=0, late_depth=32, stale_depth=0, provisional=0, multiple_vs=32)
 assert p[1]['recorded_without_callback']==0
+assert p[1]["depth_spans"]["gates"]["single"]==32
+assert any(k=="color" and r["rgb"]=="80"*135 for k,r in load(s/"testkit.zip")[1])
 assert p[1]["hud_passes"]["hits"]==32 and p[1]["hud_passes"]["incomplete_frames"]==[]
 assert analyze(s/"testkit.zip")["session"]["metadata"]["capture_status"]=="partial"
 assert len(p[1]['depth_grid'])==31

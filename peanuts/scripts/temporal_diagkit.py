@@ -25,7 +25,7 @@ def load(path):
                 raise ValueError("sessão maior que 64 MiB")
             meta = json.loads(z.read("session.json"))
             raw = z.read("logs.jsonl")
-            if meta["temporal_schema"] not in (1,2,3,4,5,6) or sha256(raw).hexdigest() != meta["metadata"]["logs_sha256"]:
+            if meta["temporal_schema"] not in (1,2,3,4,5,6,7) or sha256(raw).hexdigest() != meta["metadata"]["logs_sha256"]:
                 raise ValueError("schema ou SHA-256 inválido")
             rows = []
             for i, line in enumerate(raw.splitlines(), 1):
@@ -440,6 +440,57 @@ def camera_motion(unique, poses, rows, schema):
                 depth_agreement=totals["agree"]/tested if tested else None)
 
 
+def depth_spans(rows, unique):
+    """Compare early and late copies within a frame, independently of camera pairs."""
+    classes = "clear appeared gone equal small nearer farther".split()
+    gates, totals, by_frame = Counter(), Counter(), {}
+    seen = set()
+    for kind, r in rows:
+        if kind != "depth_span":
+            continue
+        f = int(r["f"])
+        if f in seen:
+            raise ValueError("duplicate depth span")
+        seen.add(f)
+        pose = unique.get(("pose", f))
+        gate = r["gate"]
+        if gate not in ("ok","missing","unsupported","view","single","stale"):
+            raise ValueError("invalid depth gate")
+        counts = {name:int(r[name]) for name in classes}
+        if gate != "ok":
+            if any(counts.values()) or r["centers"]!="none" or r["d24"]!="none":
+                raise ValueError("unexpected depth payload")
+            gates[gate]+=1
+            continue
+        a,b,c = (int(r[k]) for k in ("early","last_write","late"))
+        if (not pose or unique.get(("frame",f),{}).get("status")!="recorded"
+                or pose["vk"]!="129" or pose["reverse"]!="1" or pose["discontinuity"]!="0"
+                or (a,b,c)!=tuple(int(pose[k]) for k in ("motion_pass","last_write","p"))
+                or not 0<a<b<c):
+            raise ValueError("depth identity or pass order")
+        if (min(counts.values())<0 or sum(counts.values())!=45*81
+                or not re.fullmatch("[0-9a-f]{540}",r["d24"]) or len(r["centers"])!=45):
+            raise ValueError("invalid depth grid")
+        grid = ""
+        for i in range(0,540,12):
+            x,y = int(r["d24"][i:i+6],16), int(r["d24"][i+6:i+12],16)
+            if not x or not y:
+                label = "a" if y else "g" if x else "c"
+            elif x==y:
+                label = "e"
+            elif abs(x-y)*100000<=1000*max(x,y)+16777215:
+                label = "s"
+            else:
+                label = "n" if y>x else "f"
+            grid+=label
+        if grid!=r["centers"] or any(grid.count(k)>counts[name] for k,name in zip("cagesnf",classes)):
+            raise ValueError("depth witness mismatch")
+        by_frame[f]=grid
+        totals.update(counts)
+        gates[gate]+=1
+    return dict(gates=gates, samples=totals, grids=by_frame)
+
+
 def analyze_phase(rows, schema=0):
     kinds = Counter(k for k, _ in rows)
     unique = {}
@@ -535,7 +586,7 @@ def analyze_phase(rows, schema=0):
         series = {f: (poses[f][0], pt) for f, pt in samples.items() if f in poses and pt is not None}
         if longest(series) >= 16:
             proj_fit.append(dict(source=key, fits=[x for x in jitter_fit(series) if x["frames"] >= 16]))
-    return dict(events=kinds, camera_motion=camera_motion(unique,poses,rows,schema), scope=acquisition_scope(rows), acquisition=acquisition, depth_grid=grids,
+    return dict(events=kinds, depth_spans=depth_spans(rows,unique), camera_motion=camera_motion(unique,poses,rows,schema), scope=acquisition_scope(rows), acquisition=acquisition, depth_grid=grids,
                 longest_consensus_frames=longest(poses),
                 recorded_without_callback=sum(1 for f, state in frames.items()
                                               if state=="recorded" and ("pose",f) not in unique),
@@ -566,6 +617,9 @@ def analyze(path):
         if (r["missing_frames"] or r["duplicate_keys"] or r["recorded_without_callback"]
                 or r["poses"]!=32 or r["frame_status"]["recorded"]!=32):
             issues.append(f"capture_{i}")
+        if meta.get("temporal_schema",0)>=7 or r["events"]["depth_span"]:
+            if r["depth_spans"]["gates"]["ok"]!=32:
+                issues.append(f"depth_span_{i}")
         m = r["camera_motion"]
         if m["verified_pairs"]!=31:
             issues.append(f"motion_{i}")

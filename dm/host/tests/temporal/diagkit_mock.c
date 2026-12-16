@@ -143,7 +143,11 @@ int main(int argc, char **argv){
                     td_begin(images,zeros,zeros); td_zwrite=1;td_end();
                     td_begin(images,zeros,zeros); td_end();
                 }
-                assert(td_queue[td_used-1].planes==10 && td_queue[td_used-1].pass==26);
+                td_snapshot *saved=&td_queue[td_used-1];
+                assert(saved->planes==10 && saved->pass==26 && saved->anchor_pass==3);
+                assert(saved->depth_off!=TD_ANCHOR);
+                // Make a single center newly visible after eight ring wraps.
+                memset(saved->job.data+TD_ANCHOR+40*4,0,4);
             }
             d.ds.dw=1; R.ncolor=1; R.df=0;images[0]=&a;images[8]=NULL;
             d.color.blend_en=1;
@@ -175,6 +179,10 @@ int main(int argc, char **argv){
         assert(td_ready[i] && td_queue[i].job.valid && td_queue[i].job.voters==2);
         for(unsigned j=0;j<TD_UB;j++) assert(!td_queue[i].job.data[j]);
     }
+    assert(td_zclass(0,0)==TD_CLEAR && td_zclass(0,1)==TD_APPEARED && td_zclass(1,0)==TD_GONE);
+    assert(td_zclass(1,0xff000001u)==TD_EQUAL);
+    assert(td_zclass(100000,98833)==TD_SMALL && td_zclass(100000,98832)==TD_FARTHER);
+    assert(td_zclass(98832,100000)==TD_NEARER && td_zclass(1,0xffffffu)==TD_NEARER);
     float patch[81],err;
     for (int j=0;j<81;j++) patch[j]=.5f;
     assert(td_check(patch,0,0,.5f,&err)==TD_AGREE);
