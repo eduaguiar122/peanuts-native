@@ -89,6 +89,45 @@ class TestAudit(unittest.TestCase):
     def pose(self, late="5"):
         return dict(p=late,motion_pass="3",last_write="4",vk="129",serial="7",gen="2",rect="800x450",layer="0")
 
+    def test_dynamic_viewport(self):
+        events,path=self.scene()
+        pose=dict(self.pose(),rect="640x360")
+        extent=audit.depth_extent(events,pose)
+        self.assertEqual(extent,"800x450")
+        path.update(extent=extent,changed_centers=[])
+        self.assertEqual(audit.scene_alignment(events,pose,path,"e"*45)[0],"ordered_samples")
+        self.assertEqual(path["changed_centers"],[0])
+        for rect in ("1600x900","800x449","0x0","bad"):
+            self.assertIsNone(audit.depth_extent(events,dict(pose,rect=rect)))
+        for changed in (events[1:],events[:1]+events):
+            self.assertIsNone(audit.depth_extent(changed,pose))
+        for k,v in (("area","640x360"),("D0","7/2/129/800x450/1/0/1"),("D0","7/3/129/800x450/0/0/1")):
+            altered=events[:2]+[("pass",dict(events[2][1],**{k:v}))]+events[3:]
+            self.assertIsNone(audit.depth_extent(altered,pose))
+
+    def test_dynamic_reset_requires_two_independent_rejections(self):
+        a=dict(self.pose(),sample_slot="4",reverse="1",origin_ll="0",flip_y="1",
+               discontinuity="0",motion_status="deferred",gpu_votes="2")
+        b=dict(a,sample_slot="5",rect="640x360")
+        pair=dict(prev="9",gate="view",common="2",projected="0",grid="x"*45)
+        motion=dict(prev="9",gate="view",pixels="0",samples="0",checked="0",invalid="0",rows="0",
+                    **{"pass":"3"})
+        data={("pose",9):a,("pose",10):b,("pair",10):pair,("motion",10):motion}
+        votes={9:{"aa","bb"},10:{"aa","bb"}}
+        def classify(rows):
+            return tdk.resolution_resets(rows,[9,10],votes)
+        self.assertEqual(classify(data),[10])
+        for kind,key,value in (("pose","gen","3"),("pose","layer","1"),("pose","flip_y","0"),
+                               ("pose","rect","800x450"),("pose","rect","640x359"),
+                               ("pose","discontinuity","1"),("motion","gate","expired"),
+                               ("motion","rows","1"),("pair","prev","8"),("pair","gate","ok")):
+            altered=dict(data)
+            altered[kind,10]=dict(data[kind,10],**{key:value})
+            self.assertEqual(classify(altered),[])
+        self.assertEqual(classify({k:v for k,v in data.items() if k[0]!="motion"}),[])
+        votes[10]={"aa","cc"}
+        self.assertEqual(classify(data),[])
+
     def test_depth_graph_conflicts(self):
         events,path=self.scene()
         def gate(rows):

@@ -403,6 +403,36 @@ def motion_sources(version, voters, f, x, y, r):
                     for i,z in ((f-1,x),(f,y))))
 
 
+def resolution_resets(unique, poses, voters):
+    """Count only independently corroborated dynamic viewport resets."""
+    resets=[]
+    for f in sorted(poses):
+        if f-1 not in poses:
+            continue
+        a,b=(unique["pose",i] for i in (f-1,f))
+        pair=unique.get(("pair",f))
+        field=unique.get(("motion",f))
+        if (not pair or not field or any(r["gate"]!="view" or int(r["prev"])!=f-1
+                                         for r in (pair,field))):
+            continue
+        if (a["rect"]==b["rect"] or any(a[k]!=b[k] for k in VIEW+["flip_y"] if k!="rect")
+                or any(not int(a[k]) for k in ("serial","gen"))
+                or int(a["sample_slot"])+1!=int(b["sample_slot"])
+                or len(voters[f-1] & voters[f])<2
+                or any(int(p["gpu_votes"])!=len(voters[i]) for i,p in ((f-1,a),(f,b)))
+                or any(p["discontinuity"]!="0" or p["motion_status"]!="deferred"
+                       or int(p["gpu_votes"])<2 for p in (a,b))
+                or int(pair["common"])<2 or int(pair["projected"]) or pair["grid"]!="x"*45
+                or int(field["pass"])!=int(b["motion_pass"])
+                or any(int(field[k]) for k in ("pixels","samples","checked","invalid","rows"))):
+            continue
+        w,h=map(int,a["rect"].split("x"))
+        x,y=map(int,b["rect"].split("x"))
+        if (128<=min(w,x) and max(w,x)<=1920 and 72<=min(h,y) and max(h,y)<=1080 and w*y==h*x):
+            resets.append(f)
+    return resets
+
+
 def camera_motion(unique, poses, rows, schema):
     """Verify dense camera fields separately from the later sparse Z probes."""
     gates, totals, status = Counter(), Counter(), Counter()
@@ -463,7 +493,9 @@ def camera_motion(unique, poses, rows, schema):
     for c in paired.values():
         c["chosen_rate"] = (c["win"]+c["both_ok"])/c["n"] if c["n"] else None
         c["control_rate"] = (c["loss"]+c["both_ok"])/c["n"] if c["n"] else None
+    resets=resolution_resets(unique,poses,voters) if version>=8 else []
     return dict(witnesses=evidence,witness_errors=errors,unmatched_witness_frames=sorted(set(probes)-good),
+                resolution_resets=resets,
                 paired=paired, paired_by_frame=by_frame, flip_y=flips, dilated_samples=dilated if flips else None,
                 status=status, gates=gates, verified_pairs=len(good), longest_run=longest(good),
                 samples=totals, max_cpu_gpu_error_px=max_error if good else None,
@@ -655,7 +687,9 @@ def analyze(path):
             if r["depth_spans"]["gates"]["ok"]!=expected:
                 issues.append(f"depth_span_{i}")
         m = r["camera_motion"]
-        if m["verified_pairs"]!=expected-1:
+        if (m["verified_pairs"]+len(m["resolution_resets"])!=expected-1
+                or sum(m["gates"].values())!=expected-1
+                or (expected==64 and m["gates"]["view"]!=len(m["resolution_resets"]))):
             issues.append(f"motion_{i}")
         if (meta.get("temporal_schema",0)>=6 or r["events"]["witness"]):
             # A skipped CPU estimate or a history reset produces no witnesses.

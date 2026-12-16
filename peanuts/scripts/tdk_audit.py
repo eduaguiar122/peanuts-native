@@ -121,6 +121,31 @@ def candidate_chain(events, render, output, path=None):
     return "observed"
 
 
+def depth_extent(frame, pose):
+    """D0 describes allocation, pose.rect the zero-origin viewport inside it."""
+    anchors={int(pose[k]) for k in ("motion_pass","last_write","p")}
+    if len(anchors)!=3 or not int(pose["serial"]) or not int(pose["gen"]):
+        return None
+    seen=set()
+    extent=None
+    for kind,r in frame:
+        if kind!="pass" or int(r["p"]) not in anchors:
+            continue
+        parts=r.get("D0","").split("/")
+        if (len(parts)!=7 or parts[:3]!=[pose["serial"],pose["gen"],pose["vk"]]
+                or parts[4:]!=["0",pose["layer"],"1"] or parts[3]!=r["area"]
+                or int(r["p"]) in seen or (extent and extent!=parts[3])):
+            return None
+        seen.add(int(r["p"]))
+        extent=parts[3]
+    if seen!=anchors or not all(re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*",v)
+                                for v in (extent,pose["rect"])):
+        return None
+    w,h=map(int,pose["rect"].split("x"))
+    x,y=map(int,extent.split("x"))
+    return extent if w<=x and h<=y and w*y==h*x else None
+
+
 def scene_alignment(frame, pose, path, grid):
     """Only compare ordered, same-frame, same-view observations. No HUD label."""
     if not grid:
@@ -130,7 +155,8 @@ def scene_alignment(frame, pose, path, grid):
     if any(k=="frame" and int(r.get("hud_lost",0)) for k,r in frame):
         return "hud_incomplete", {}
     early, last, late = (int(pose[k]) for k in ("motion_pass","last_write","p"))
-    expected = "/".join((pose["serial"],pose["gen"],pose["vk"],pose["rect"],"0",pose["layer"],"1"))
+    extent=path.get("extent",pose["rect"])
+    expected = "/".join((pose["serial"],pose["gen"],pose["vk"],extent,"0",pose["layer"],"1"))
     # Cross-check the producer against the render graph. Delayed callbacks
     # may arrive in any order. The recorded render passes must be sequential.
     if not 0 < early < last < late:
@@ -144,7 +170,7 @@ def scene_alignment(frame, pose, path, grid):
             return "depth_graph_gap", {}
         if kind=="pass":
             opened=r
-            if n in (early,last,late) and (r.get("D0")!=expected or r["area"]!=pose["rect"]):
+            if n in (early,last,late) and (r.get("D0")!=expected or r["area"]!=extent):
                 return "depth_view", {}
         else:
             if n in (early,last,late) and (r.get("zwrite")!=str(int(n==last)) or int(r["storage"])):
@@ -210,6 +236,8 @@ def scene_alignment(frame, pose, path, grid):
         changed=any(delta)
         moved=label in "agnf"
         counts["points"]+=1
+        if changed and "changed_centers" in path:
+            path["changed_centers"].append(j)
         counts["color_changed"]+=changed
         counts["depth_changed"]+=moved
         counts["both_changed"]+=changed and moved
@@ -240,6 +268,7 @@ def summarize(phase, events, output, schema=6):
         by_frame[int(row["f"])].append((kind,row))
     chains, overlays, pending, controls = Counter(),Counter(), Counter(), Counter()
     z_gap = []
+    changed_centers, viewports = Counter(), Counter()
     for f,frame in by_frame.items():
         poses = [r for k,r in frame if k=="pose"]
         if len(poses) != 1 or poses[0]["consensus"]!="1":
@@ -249,11 +278,27 @@ def summarize(phase, events, output, schema=6):
         hits = sum(k=="hud" and r["area"]==output for k,r in frame)
         overlays[hits]+=1
         path={}
-        chain=candidate_chain(frame,pose["rect"],output,path)
+        extent=pose["rect"]
+        if schema>=8 and any(k=="pass" for k,_ in frame):
+            if not any(k=="frame" and r["graph"]=="1" for k,r in frame):
+                raise ValueError("Graph outside scheduled frame")
+            extent=depth_extent(frame,pose)
+            path.update(extent=extent,changed_centers=[])
+        chain=candidate_chain(frame,extent,output,path) if extent else "depth_view"
         chains[chain]+=1
         if schema>=7 and chain=="observed":
             state, measured=scene_alignment(frame,pose,path,phase["depth_spans"]["grids"].get(f))
             alignment[state]+=1
+            if schema>=8 and state=="ordered_samples":
+                viewports[pose["rect"]+" in "+extent]+=1
+                changed_centers.update(path["changed_centers"])
+                # Without a UV transform we can order these samples but cannot
+                # assume normalized subrect centers map onto the output grid.
+                if extent!=pose["rect"]:
+                    measured.pop("both_changed",None)
+                    measured["unmapped_points"]=measured["points"]
+                else:
+                    measured["full_extent_points"]=measured["points"]
             stats.update(measured)
         ubo = [r for k,r in frame if k=="ubo"]
         if pose["motion_status"]=="cpu":
@@ -286,6 +331,11 @@ def summarize(phase, events, output, schema=6):
         result.update(depth_gates=phase["depth_spans"]["gates"],
                       depth_samples=phase["depth_spans"]["samples"],
                       composition_gates=alignment,composition_samples=stats)
+    if schema>=8:
+        resets=len(m["resolution_resets"])
+        result.update(ordered_viewports=viewports,changed_rgb_centers=changed_centers,
+                      motion_pairs=dict(total=63,resolution_resets=resets,eligible=63-resets,
+                                        verified=m["verified_pairs"]))
     return result
 
 
@@ -325,6 +375,10 @@ def audit(archive, log, output):
             if phase["composition_gates"]["ordered_samples"]!=3:
                 issues.append(f"composition_{i}")
     result=dict(records=len(events),schema=meta["temporal_schema"],output=output,coverage_issues=issues,phases=phases)
+    if slots==64:
+        result["producer_status"]=meta["metadata"].get("capture_status")
+        result["motion_pairs"]={k:sum(p["motion_pairs"][k] for p in phases.values())
+                                for k in ("total","resolution_resets","eligible","verified")}
     if meta["temporal_schema"]>=7 or log is None:
         result["log_cross_checked"]=log is not None
     return result
