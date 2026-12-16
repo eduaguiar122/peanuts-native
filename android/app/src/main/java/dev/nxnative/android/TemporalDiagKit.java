@@ -15,7 +15,7 @@ import java.util.Map;
 final class TemporalDiagKit {
     private static final Handler ui=new Handler(Looper.getMainLooper());
     private static final String[] steps={"Câmera parada","Gire a câmera devagar, também na vertical","Mova o personagem com a câmera fixa","Combate com HUD"};
-    private static int sent;
+    private static int sent, awaited;   // phases requested; phases whose wait for the log ended
     private static boolean active, exporting, motionOnly;
     private static File session;
     private static void show(GameActivity a,String s) {Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
@@ -30,36 +30,37 @@ final class TemporalDiagKit {
                 dialog.setPositiveButton("C · SGSR2",(d,w)->start(a,id,false));
             } else {
                 dialog.setMessage((motionOnly?"B · Movimento":"C · SGSR2")+" · Fases solicitadas "+sent+" de 4. Para trocar de modo, encerre e abra o jogo.");
-                if(sent<4) dialog.setPositiveButton("Continuar",(d,w)->start(a,id,motionOnly));
+                if(sent<4 || sent>awaited) dialog.setPositiveButton("Continuar",(d,w)->start(a,id,motionOnly));
                 dialog.setNeutralButton("Compartilhar ZIP",(d,w)->share(a,id));
             }
         }
         dialog.setNegativeButton("Voltar",null).show();
     }
     private static void start(GameActivity a,String id,boolean control) {
-        if(active || sent>=4) return;
+        if(active || (sent>=4 && awaited>=4)) return;
         if(session==null) session=LogProvider.newest(a,id);
         if(session==null || !a.live()) {show(a,"Log ou controle ao vivo indisponível.");return;}
         motionOnly=control;
         active=true;
-        ui.postDelayed(()->next(a),550);
+        // A run interrupted while its last phase was still awaited waits for it before asking for the next one.
+        ui.postDelayed(()->{ if(sent>awaited) awaitPhase(a,sent,0); else next(a); },550);
+    }
+    private static void interrupted(GameActivity a) {
+        active=false;
+        if(!a.isDestroyed()) show(a,"Captura interrompida. Abra o kit para continuar.");
     }
     private static void next(GameActivity a) {
-        if(a.isDestroyed() || a.isFinishing() || !a.hasWindowFocus()) { active=false;return; }
+        if(a.isDestroyed() || a.isFinishing() || !a.hasWindowFocus()) { interrupted(a); return; }
         if(sent==4) { active=false; show(a,"Abra Temporal DiagKit e escolha Compartilhar ZIP."); return; }
         show(a,(sent+1)+"/4 · "+steps[sent]);
         ui.postDelayed(()->{
-            if(a.isDestroyed() || !a.hasWindowFocus() || !a.temporalPhase(sent+1,motionOnly)) {
-                active=false;
-                if(!a.isDestroyed()) show(a,"Captura interrompida. Abra o kit para continuar.");
-                return;
-            }
+            if(a.isDestroyed() || !a.hasWindowFocus() || !a.temporalPhase(sent+1,motionOnly)) { interrupted(a); return; }
             sent++;
             ui.postDelayed(()->awaitPhase(a,sent,0),6500);
         },3500);
     }
     private static void awaitPhase(GameActivity a,int phase,int attempts) {
-        if(a.isDestroyed() || a.isFinishing() || !a.hasWindowFocus()) { active=false; return; }
+        if(a.isDestroyed() || a.isFinishing() || !a.hasWindowFocus()) { interrupted(a); return; }
         File log=session;
         new Thread(()->{
             boolean ready=false;
@@ -71,6 +72,7 @@ final class TemporalDiagKit {
                     ui.postDelayed(()->awaitPhase(a,phase,attempts+1),1000);
                     return;
                 }
+                awaited=phase;
                 if(!done && !a.isDestroyed()) show(a,"Fase "+phase+" sem confirmação completa. Guarde o ZIP.");
                 ui.postDelayed(()->next(a),done?0:3500);
             });
