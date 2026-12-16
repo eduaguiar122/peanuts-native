@@ -1,4 +1,4 @@
-"""Synthetic checks for the offline schema 6 and 7 cross-audit."""
+"""Synthetic checks for the offline temporal cross-audit."""
 from pathlib import Path
 import sys
 import unittest
@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import tdk_audit as audit
+import tdk_centers as centers
 import temporal_diagkit as tdk
 
 
@@ -28,6 +29,24 @@ def fixture():
 class TestAudit(unittest.TestCase):
     def chain(self, events):
         return audit.candidate_chain(events,"800x450","1600x900")
+
+    def test_sparse_camera(self):
+        # Columns of the identity with a clip-space translation.
+        cols=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[.025,.05,0,1]]
+        for flip in (False,True):
+            x,y=centers.project(cols,800,450,flip,22,0xffffff)
+            self.assertAlmostEqual(x,10)
+            self.assertAlmostEqual(y,-11.25 if flip else 11.25)
+        self.assertIsNone(centers.project(cols,800,450,False,22,0))
+        cols[3][0]=2
+        self.assertIsNone(centers.project(cols,800,450,False,22,1))
+
+    def test_voters_before_anchor(self):
+        pose=dict(motion_pass="6",zsubmit="5")
+        desc=dict(f="1",gpu="done",candidates="1",vp_offset="0",vs="abc",submit="4",**{"pass":"6"})
+        rows=[("ubo",desc),("ubo",desc),("ubo",dict(desc,vs="def")),
+              ("ubo",dict(desc,vs="fed",submit="6")),("ubo",dict(desc,vs="aaa",**{"pass":"7"}))]
+        self.assertEqual(tdk.gpu_voters({("pose",1):pose},rows)[1],{"abc","def"})
 
     def test_depth_span(self):
         pose=dict(motion_pass="3",last_write="5",p="6",reverse="1",vk="129",discontinuity="0")
