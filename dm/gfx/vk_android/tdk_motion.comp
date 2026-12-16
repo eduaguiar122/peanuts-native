@@ -62,8 +62,10 @@ void main() {
     bool dilate=nearest-z>0.04*nearest+1e-5;
     vec2 mv;
     uint state=velocityAt(dilate?nearQ:ivec2(q),dilate?nearest:z,sy,mv);
-    word[pc.field+2*i]=packHalf2x16(mv);
-    word[pc.field+2*i+1]=packHalf2x16(vec2(state==3u && !dilate?1.0:0.0,float(state)));
+    uint packedXY=packHalf2x16(mv);
+    word[pc.field+2*i]=packedXY;
+    uint packedBA=packHalf2x16(vec2(state==3u && !dilate?1.0:0.0,float(state)));
+    word[pc.field+2*i+1]=packedBA;
     if ((q.x&31u)==16u && (q.y&31u)==16u) {
         // Diagnostic samples always use the center, including at silhouettes.
         vec2 unused;
@@ -74,6 +76,25 @@ void main() {
         word[j]=floatBitsToUint(mv.x);
         word[j+1]=floatBitsToUint(mv.y);
         word[j+2]=floatBitsToUint(z);
+        // Sparse witnesses for offline verification. Store the actual D24
+        // footprint and the actual packed output, even when dilation changed it.
+        uvec2 cell=q>>5;
+        if ((cell.x%5u)==0u && (cell.y%5u)==0u) {
+            uint o=pc.sampleBase+64u*36u*4u+8u*((cell.y/5u)*12u+cell.x/5u);
+            vec2 tex=vec2(q)+mv;
+            uint loc=0xffffffffu;
+            uvec4 z4=uvec4(0);
+            if (all(greaterThanEqual(tex,vec2(0))) && all(lessThan(tex,vec2(pc.w,pc.h)-1.0))) {
+                loc=uint(tex.y)*pc.w+uint(tex.x);
+                uint b=pc.previous+loc;
+                z4=uvec4(word[b],word[b+1],word[b+pc.w],word[b+pc.w+1])&0xffffffu;
+            }
+            word[o]=loc;
+            for (uint k=0u;k<4u;k++) word[o+1u+k]=z4[k];
+            word[o+5u]=packedXY;
+            word[o+6u]=packedBA;
+            word[o+7u]=pc.stamp;
+        }
         word[j+3]=pc.stamp|state|(alternate<<3)|(stationary<<6)|(uint(dilate)<<9);
     }
 }

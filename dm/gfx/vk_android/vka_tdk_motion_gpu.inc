@@ -1,7 +1,7 @@
 // Only the TDK path creates this pipeline. One immutable descriptor covers two
 // GPU-ordered depth planes, the scratch field and per-frame completion samples.
 #include "tdk_motion_spv.h"
-enum { TV_SAMPLE_WORDS=64*36*4 };
+#include "tdk_witness.h"
 typedef struct {
     float row[16];
     uint32_t w,h,current,previous,field,sample_base,stamp,flip_y;

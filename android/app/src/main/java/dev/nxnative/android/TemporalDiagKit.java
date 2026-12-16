@@ -14,7 +14,7 @@ import java.util.Map;
 
 final class TemporalDiagKit {
     private static final Handler ui=new Handler(Looper.getMainLooper());
-    private static final String[] steps={"Câmera parada","Gire a câmera devagar","Mova o personagem com a câmera fixa","Combate com HUD"};
+    private static final String[] steps={"Câmera parada","Gire a câmera devagar, também na vertical","Mova o personagem com a câmera fixa","Combate com HUD"};
     private static int sent;
     private static boolean active, exporting;
     private static File session;
@@ -24,8 +24,8 @@ final class TemporalDiagKit {
         if(active) dialog.setMessage("Captura em andamento. Volte ao jogo e aguarde as quatro fases.");
         else if(exporting) dialog.setMessage("Preparando o ZIP…");
         else {
-            dialog.setMessage((sent==0?"Teste de orientação e movimento de câmera na GPU. Use o pack existente. Em gameplay, use 1× e 30 FPS. Desative a geração de quadros. Siga os quatro avisos durante 30 segundos. Mantenha o jogo em primeiro plano.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
-                "\n\nO ZIP inclui vínculos Vulkan, dados do aparelho, hashes e análise dos módulos SPIR-V de base, estatísticas e matrizes candidatas. Sem imagens, saves ou memória bruta.");
+            dialog.setMessage((sent==0?"Teste de orientação e movimento de câmera na GPU. Use o pack existente. Mantenha a escala da coleta anterior e use 30 FPS. Desative a geração de quadros. Siga os quatro avisos durante 30 segundos. Mantenha o jogo em primeiro plano.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
+                "\n\nO ZIP inclui vínculos Vulkan, dados do aparelho, hashes e análise dos módulos SPIR-V de base, estatísticas, amostras de profundidade e movimento e matrizes candidatas. Sem imagens, saves ou memória bruta.");
             if(sent<4) dialog.setPositiveButton(sent==0?"Iniciar":"Continuar",(d,w)->start(a,id));
             if(sent>0) dialog.setNeutralButton("Compartilhar ZIP",(d,w)->share(a,id));
         }

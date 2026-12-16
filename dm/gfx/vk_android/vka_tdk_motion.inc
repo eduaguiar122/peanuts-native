@@ -1,3 +1,4 @@
+#include "tdk_witness.h"
 // Diagnostic producer. The renderer never consumes an unverified field.
 // Replay makes an early camera estimate from two distinct CPU-visible VS.
 // A fence callback checks the same bytes and final GPU vote independently.
@@ -104,9 +105,17 @@ static void tv_report(const td_snapshot *a,const td_snapshot *b,unsigned common)
         }
         if (bad || !tested || worst>.05f) gate="validation";
     }
-    VLOG("tdk: motion ns=%llu tid=%d phase=%u f=%llu prev=%llu gate=%s pass=%u pixels=%u samples=%u undefined=%u outside=%u edge=%u agree=%u mismatch=%u checked=%u invalid=%u max_error_px=%.7g length_px=%.7g flip_y=%u dilated=%u alt_n=%u alt_win=%u alt_loss=%u alt_both_ok=%u still_n=%u still_win=%u still_loss=%u still_both_ok=%u",
+    unsigned rows=0;
+    if (!strcmp(gate,"ok")) for (unsigned v=16;v<y->v.h;v+=160) {
+        char out[TV_ROW_BYTES];
+        if (!tv_row(b->sample,y->v.w,v,b->stamp,out)) { gate="witness"; break; }
+        VLOG("tdk: witness ns=%llu tid=%d phase=%u f=%llu y=%u data=%s",td_time(),(int)gettid(),
+             y->v.shot,(unsigned long long)y->v.frame,v,out);
+        rows++;
+    }
+    VLOG("tdk: motion ns=%llu tid=%d phase=%u f=%llu prev=%llu gate=%s pass=%u pixels=%u samples=%u undefined=%u outside=%u edge=%u agree=%u mismatch=%u checked=%u invalid=%u max_error_px=%.7g length_px=%.7g flip_y=%u dilated=%u alt_n=%u alt_win=%u alt_loss=%u alt_both_ok=%u still_n=%u still_win=%u still_loss=%u still_both_ok=%u rows=%u",
         td_time(),(int)gettid(),y->v.shot,(unsigned long long)y->v.frame,(unsigned long long)x->v.frame,
         gate,b->motion_pass,b->sample?y->v.w*y->v.h:0,n,counts[0],counts[1],counts[2],counts[3],counts[4],
         tested,bad,worst,tested?mag/tested:0,b->flip_y,dilated,both[0],wins[0],losses[0],ties_ok[0],
-        both[1],wins[1],losses[1],ties_ok[1]);
+        both[1],wins[1],losses[1],ties_ok[1],rows);
 }

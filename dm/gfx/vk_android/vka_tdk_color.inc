@@ -51,7 +51,8 @@ static void tc_end(void) {
         tc_sample v=tc.views[i];
         if (!v.img || (!tail && tc.count>=TC_LIMIT-TC_TAIL)) continue;
         unsigned j=tc.start;
-        for (;j<tc_used;j++) if (tc_jobs[j].generation==v.generation && tc_jobs[j].layer==v.layer) break;
+        for (;j<tc_used;j++) if (tc_jobs[j].serial==v.serial && tc_jobs[j].generation==v.generation &&
+                tc_jobs[j].layer==v.layer && tc_jobs[j].fmt==v.fmt) break;
         if (j<tc_used && !tail) continue;
         if (!tc_mem.buf && !vka_static(TC_BYTES*TC_CAP,16,&tc_mem)) return;
         v.data=tc_mem.ptr+tc_used*TC_BYTES;

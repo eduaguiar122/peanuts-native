@@ -84,6 +84,7 @@ int main(int argc, char **argv){
     vka_shader vs={11},fs={12},*sh[8]={&vs,&fs}; vka_dstate d={0};
     p_draw_idx di={.count=90,.ibuf=4};
     float m[]={1,0,0,1, 0,16.f/9,0,0, 0,0,-.000304855f,64.0195f, 0,0,1,0};
+    float alternate[16]; memcpy(alternate,m,sizeof m);
     g_wk.n[0]=g_wk.n[1]=1;
     g_wk.r[0][0]=(vka_res){2,6,4,0,(uintptr_t)m,sizeof m};
     g_wk.r[1][0]=(vka_res){.what=1,.tid=12};
@@ -116,9 +117,12 @@ int main(int argc, char **argv){
             if (!td_active) {assert(k==TD_FRAMES+1);while(nc){--nc;cmd[nc].cb(cmd[nc].arg);}continue;}
             vs.key=11;
             for(int j=0;j<10;j++) {
+                alternate[3]=trigger==2?2.f:1.f;
+                info.buffer=(VkBuffer)(j?alternate:m);
                 vs.key=11; di.ibuf=4+j;
                 td_draw(&d,sh,NULL,&di);
             }
+            info.buffer=(VkBuffer)m;
             td_zwrite=1; td_end();
             vka_diagkit_commit(frame*2,1);
             assert(td_sent==td_sealed);
@@ -142,7 +146,9 @@ int main(int argc, char **argv){
                 assert(td_queue[td_used-1].planes==10 && td_queue[td_used-1].pass==26);
             }
             d.ds.dw=1; R.ncolor=1; R.df=0;images[0]=&a;images[8]=NULL;
+            d.color.blend_en=1;
             td_begin(images,zeros,zeros);td_draw(&d,sh,NULL,&di);td_end();
+            d.color.blend_en=0;
             td_cs(sh[5]);vka_diagkit_commit(frame*2+1,!(negative && trigger==4 && k==5));
             if(k%3==0 || k==TD_FRAMES) while(nc){--nc;cmd[nc].cb(cmd[nc].arg);}
         }

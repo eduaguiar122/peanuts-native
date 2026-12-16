@@ -23,10 +23,13 @@ class TestArchive {
     }
 }
 JAVA
+if [ -n "${TD_WITNESS_LOG:-}" ]; then
+    grep 'tdk: witness ' "$TD_WITNESS_LOG" | head -5 >> "$t/replay.log"
+fi
 javac -d "$t" "$java/TemporalArchive.java" "$t/TestArchive.java"
 java -cp "$t" dev.nxnative.android.TestArchive "$t/replay.log" "$t/testkit.zip"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=peanuts/scripts python3 - "$t" <<'PY'
-import sys,zipfile
+import sys,zipfile,os
 from pathlib import Path
 from temporal_diagkit import analyze, analyze_phase,load
 s=Path(sys.argv[1])
@@ -43,8 +46,12 @@ assert sum(x['pair_gates']['ok'] for x in p.values())==121
 assert p[1]['longest_run_with_depth_test']==31
 assert p[1]['graph']['stats']['view_change']==30
 assert p[1]['longest_consensus_frames']==32
+assert sum(x["second_same_vp"] for x in p[1]["bindings"].values())==32
+assert sum(x["second_other_vp"] for x in p[2]["bindings"].values())==32
 assert p[1]['scope']==dict(discontinuity=0, late_depth=32, stale_depth=0, provisional=0, multiple_vs=32)
 assert p[1]['recorded_without_callback']==0
+assert p[1]["hud_passes"]["hits"]==32 and p[1]["hud_passes"]["incomplete_frames"]==[]
+assert analyze(s/"testkit.zip")["session"]["metadata"]["capture_status"]=="partial"
 assert len(p[1]['depth_grid'])==31
 assert len(p[1]['unverified_center_tracks'])==2
 assert all(row['even_gpu_pending']==row['odd_equal']==16 for row in p[1]['bindings'].values())
@@ -57,6 +64,30 @@ for k,r in subset:
         r.update(early_ok="1",motion_status="computed",motion_pass="3")
     elif k=="motion":
         r.update(gate="ok",pixels="1166400",samples="1125",checked="1125",agree="1125",**{"pass":"3"})
+# Exercise the legacy counter path without schema 6 evidence.
+witnesses=[(k,r) for k,r in subset if k=="witness"]
+subset=[(k,r) for k,r in subset if k!="witness"]
+sample=next(r for k,r in subset if k=="motion")
+assert analyze_phase(subset)["camera_motion"]["gates"]["witness_invalid"]==1
+if os.environ.get("TD_WITNESS_LOG"):
+    assert len(witnesses)==5
+    sample.update(rows="5",agree="1124",undefined="1",checked="1124",dilated="1")
+    for k,r in subset:
+        if k=="pose":
+            r["vp"]=("1,0,0,0.027777778,0,1,0,-0.014814815,0,0,1,0,0,0,0,1" if r["f"]=="2"
+                     else "1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1")
+    def accepted(points):
+        return analyze_phase(subset+points)["camera_motion"]
+    assert accepted(witnesses)["witnesses"][3]["agree"]==44
+    assert not accepted(witnesses[:-1])["verified_pairs"]
+    assert not accepted(witnesses+[witnesses[0]])["verified_pairs"]
+    saved=witnesses[1][1]["data"]
+    for offset in (0,32,40,72,80):
+        witnesses[1][1]["data"]=saved[:offset]+"ffffffff"+saved[offset+8:]
+        assert not accepted(witnesses)["verified_pairs"]
+    witnesses[1][1]["data"]=saved
+    sample.update(agree="1125",undefined="0",checked="1125",dilated="0")
+del sample["rows"]
 assert analyze_phase(subset)["camera_motion"]["verified_pairs"]==1
 sample=next(r for k,r in subset if k=="motion")
 sample.update(agree="1123",mismatch="2",alt_n="10",alt_win="5",alt_loss="1",alt_both_ok="3",dilated="4")

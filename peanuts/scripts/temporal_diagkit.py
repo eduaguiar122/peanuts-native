@@ -7,6 +7,7 @@ import json
 import math
 from pathlib import Path
 import re
+import struct
 import zipfile
 from analisar_temporal import jitter_fit
 
@@ -24,7 +25,7 @@ def load(path):
                 raise ValueError("sessão maior que 64 MiB")
             meta = json.loads(z.read("session.json"))
             raw = z.read("logs.jsonl")
-            if meta["temporal_schema"] not in (1,2,3,4,5) or sha256(raw).hexdigest() != meta["metadata"]["logs_sha256"]:
+            if meta["temporal_schema"] not in (1,2,3,4,5,6) or sha256(raw).hexdigest() != meta["metadata"]["logs_sha256"]:
                 raise ValueError("schema ou SHA-256 inválido")
             rows = []
             for i, line in enumerate(raw.splitlines(), 1):
@@ -148,7 +149,10 @@ def resource_graph(rows):
                 op = "cs"+r["cs"] if r["stage"] == "5" else "p"+str(p)+"/storage"
                 writers[key] = (epochs[key], op, view, r["shader"])
     fields = "frame serial generation aspect mip layer epoch producer producer_pass_shaders write_format reader shader binding elem read_format size".split()
-    return dict(frames=sorted(graph_frames), stats=stats, links=[
+    return dict(frames=sorted(graph_frames), stats=stats,
+                partial=bool(not graph_frames or any(stats[k] for k in (
+                    "dropped","limited","unresolved","ambiguous_range","missing_pass","unknown_producer"))),
+                links=[
         dict(zip(fields, link), occurrences=n) for link,n in links.items()])
 
 
@@ -163,6 +167,9 @@ def binding_audit(rows):
         row[parity+"_"+r["source"]] += 1
         row["range_shortened"] += int(r["guest"]) > int(r["bound"])
         row["rotation_within_pass"] += int(r["rotated"]) > 0
+        if "second" in r:
+            row["second_"+r["second"]] += 1
+            row["ambiguous_projection"] += int(r["projections"])>1
         row["matrix_matches"] += int(r["vp_offset"]) >= 0
         row["no_unique_slot"] += bin(int(r["mask"])).count("1") != 1
     return dict(sources)
@@ -227,6 +234,122 @@ def acquisition_scope(rows):
     return stats
 
 
+def reprojection(previous, current):
+    # Solve T * current = previous by column elimination on the two matrices.
+    a = [[float(x) for x in r["vp"].split(",")] for r in (current,previous)]
+    cols = [[m[4*i+j] for m in a for i in range(4)] for j in range(4)]
+    for i in range(4):
+        pivot = max(range(i,4), key=lambda j: abs(cols[j][i]))
+        cols[i],cols[pivot] = cols[pivot],cols[i]
+        div = cols[i][i]
+        if abs(div)<1e-9:
+            raise ValueError("singular VP")
+        cols[i] = [x/div for x in cols[i]]
+        for j in range(4):
+            if j != i:
+                cols[j] = [x-cols[j][i]*y for x,y in zip(cols[j],cols[i])]
+    return [c[4:] for c in cols]
+
+
+def replay_witness(rows, motion, previous, current, w, h):
+    """Independently replay a sparse subset of the center probes, not the whole field."""
+    expected = list(range(16,h,160))
+    if not 128<=w<=1920 or not 72<=h<=1080 or int(motion["rows"])!=len(expected):
+        raise ValueError("dimensions")
+    if sorted(int(r["y"]) for r in rows)!=expected:
+        raise ValueError("missing or duplicate row")
+    cols = reprojection(previous,current)
+    sy = -1 if motion["flip_y"]=="1" else 1
+    stamp = None
+    out = Counter()
+    peak = 0.
+    for r in rows:
+        y = int(r["y"])
+        xs = range(16,w,160)
+        if len(r["data"])!=88*len(xs) or not re.fullmatch("[a-f0-9]+",r["data"]):
+            raise ValueError("row encoding")
+        for j,x in enumerate(xs):
+            b = bytes.fromhex(r["data"][88*j:88*j+88])
+            dx,dy,z,tag,loc,*samples = struct.unpack(">3f6I",b[:36])
+            fy,fx,alpha,confidence = struct.unpack(">4e",b[36:])
+            state,alt,still = (tag>>s & 7 for s in (0,3,6))
+            dilated = bool(tag & 512)
+            if stamp is None:
+                stamp = tag & ~1023
+            if ((tag & ~1023)!=stamp or stamp>>17!=0x54400000>>17 or max(state,alt,still)>4
+                    or not all(math.isfinite(v) for v in (dx,dy,z,fx,fy)) or not 0<=z<=1
+                    or max(samples)>0xffffff or alpha not in range(5)
+                    or confidence!=int(alpha==3 and not dilated)):
+                raise ValueError("invalid witness")
+            if not dilated and (alpha!=state or abs(dx-fx)>max(.001,abs(dx)*.001)
+                                or abs(dy-fy)>max(.001,abs(dy)*.001)):
+                raise ValueError("packed field")
+            out["points"]+=1
+            out["dilated"]+=dilated
+            if state<2:
+                out["not_comparable"]+=1
+                continue
+            if not z or loc>=w*(h-1) or loc%w>=w-1 or min(samples)==0:
+                raise ValueError("footprint bounds")
+            v = [2*(x+.5)/w-1, sy*(2*(y+.5)/h-1), z, 1]
+            p = [sum(a*c[i] for a,c in zip(v,cols)) for i in range(4)]
+            if p[3]<=1e-6 or not 0<p[2]<=p[3]+1e-6:
+                raise ValueError("clip")
+            err = math.hypot((p[0]/p[3]-v[0])*w*.5-dx, (p[1]/p[3]-v[1])*sy*h*.5-dy)
+            if not math.isfinite(err) or err>.05:
+                raise ValueError("VP residual")
+            peak = max(peak,err)
+            u,t = x+dx-loc%w, y+dy-loc//w
+            if not (-.001<=u<=1.001 and -.001<=t<=1.001):
+                raise ValueError("wrong texel")
+            a,b0,c,d = zs = [k/16777215 for k in samples]
+            projected = p[2]/p[3]
+            pred = (1-t)*((1-u)*a+u*b0)+t*((1-u)*c+u*d)
+            edge = max(zs)-min(zs)-.04*max(zs)-1e-5
+            delta = abs(pred-projected)-.01*projected-1e-5
+            computed = 2 if edge>0 else 3 if delta<0 else 4
+            if computed!=state:
+                if abs(edge)>1e-7 and (2 in (state,computed) or abs(delta)>1e-6):
+                    raise ValueError("Z disagreement")
+                out["near_threshold"]+=1
+            else:
+                out[{2:"edge",3:"agree",4:"mismatch"}[state]]+=1
+    if (out["dilated"]>int(motion["dilated"]) or
+            out["not_comparable"]>int(motion["undefined"])+int(motion["outside"]) or
+            any(out[k]>int(motion[k])+out["near_threshold"] for k in ("agree","edge","mismatch"))):
+        raise ValueError("witness totals")
+    return dict(out, max_error_px=peak)
+
+
+def hud_summary(rows, frames):
+    # A blended pass may be an effect. Keep the target and whether later
+    # non-candidates were mixed into the same pass, not a guessed HUD mask.
+    totals, signatures, seen = Counter(), Counter(), set()
+    recorded = {f for f,state in frames.items() if state=="recorded"}
+    expected = {}
+    for k,r in rows:
+        f = int(r["f"])
+        if f not in recorded:
+            continue
+        if k=="frame" and "hud_lost" in r:
+            expected[f] = (int(r["hud_like"]),int(r["hud_lost"]))
+        if k!="hud":
+            continue
+        a,b,first,last,hits,after = (int(r[key]) for key in ("start","end","first","last","hits","other_after"))
+        key = f,int(r["p"])
+        if (key in seen or not 0<a<=first<=last<=b or not 0<hits<=last-first+1
+                or after<0 or hits+after!=b-first+1):
+            raise ValueError("passe HUD inconsistente")
+        seen.add(key)
+        totals[f]+=hits
+        signatures[(r["area"],r["fs"],r["p"],"mixed" if after else "suffix",
+                    r["discard"],r["layers"])]+=1
+    return dict(passes=len(seen),hits=sum(totals.values()),reported_frames=len(expected),
+                lost=sum(n for _,n in expected.values()),
+                incomplete_frames=[f for f,(total,n) in expected.items() if n or total!=totals[f]],
+                signatures=signatures.most_common())
+
+
 def motion_controls(r, x, y, bins):
     # Legacy captures have no controls. Reject partial telemetry from newer captures.
     if not any("flip_y" in z for z in (r,x,y)) and not any(
@@ -250,12 +373,18 @@ def motion_controls(r, x, y, bins):
         return None
 
 
-def camera_motion(unique, poses):
+def camera_motion(unique, poses, rows, schema):
     """Verify dense camera fields separately from the later sparse Z probes."""
     gates, totals, status = Counter(), Counter(), Counter()
     good = set()
+    evidence, errors, probes = {}, {}, defaultdict(list)
+    version = max((int(r["schema"]) for k,r in rows if k=="begin"), default=0)
+    version = max(version,schema)
+    for kind,r in rows:
+        if kind=="witness":
+            probes[int(r["f"])].append(r)
     max_error = 0.
-    paired, flips, dilated = {}, Counter(), 0
+    paired, flips, dilated, by_frame = {}, Counter(), 0, {}
     for (k, f), r in unique.items():
         if k == "pose" and "motion_status" in r:
             status[r["motion_status"]] += 1
@@ -277,15 +406,23 @@ def camera_motion(unique, poses):
                 bins = {key:int(r[key]) for key in ("undefined","outside","edge","agree","mismatch")}
                 err = float(r["max_error_px"])
                 controls = motion_controls(r,x,y,bins)
-                if (controls is None or int(r["pixels"]) != w*h or int(r["samples"]) != expected or sum(bins.values()) != expected
+                if (controls is None or (version>=5 and not controls) or int(r["pixels"]) != w*h or int(r["samples"]) != expected or sum(bins.values()) != expected
                         or min(bins.values()) < 0 or int(r["invalid"]) != 0 or not 0 <= err <= .05
                         or not 0 < int(r["checked"]) == bins["edge"]+bins["agree"]+bins["mismatch"]):
                     gate = "inconsistent"
                 else:
+                    if version>=6 or "rows" in r or f in probes:
+                        try:
+                            evidence[f]=replay_witness(probes[f],r,x,y,w,h)
+                        except (KeyError,ValueError,OverflowError) as exc:
+                            errors[f]=str(exc)
+                            gates["witness_invalid"]+=1
+                            continue
                     good.add(f)
                     max_error = max(max_error,err)
                     totals.update(bins)
                     if controls:
+                        by_frame[f] = controls
                         flips[r["flip_y"]] += 1
                         dilated += int(r["dilated"])
                         for name, counts in controls.items():
@@ -295,14 +432,15 @@ def camera_motion(unique, poses):
     for c in paired.values():
         c["chosen_rate"] = (c["win"]+c["both_ok"])/c["n"] if c["n"] else None
         c["control_rate"] = (c["loss"]+c["both_ok"])/c["n"] if c["n"] else None
-    return dict(paired=paired, flip_y=flips, dilated_samples=dilated if flips else None,
+    return dict(witnesses=evidence,witness_errors=errors,unmatched_witness_frames=sorted(set(probes)-good),
+                paired=paired, paired_by_frame=by_frame, flip_y=flips, dilated_samples=dilated if flips else None,
                 status=status, gates=gates, verified_pairs=len(good), longest_run=longest(good),
                 samples=totals, max_cpu_gpu_error_px=max_error if good else None,
                 depth_coverage=tested/sum(totals.values()) if good else None,
                 depth_agreement=totals["agree"]/tested if tested else None)
 
 
-def analyze_phase(rows):
+def analyze_phase(rows, schema=0):
     kinds = Counter(k for k, _ in rows)
     unique = {}
     duplicates = set()
@@ -328,8 +466,9 @@ def analyze_phase(rows):
             slots[r["source"]] += 1
             if int(r.get("vp_offset", -1)) >= 0:
                 found[(r["vs"], r["bind"], r["vp_offset"], r["transpose"])] += 1
-            if int(r.get("proj_offset", -1)) >= 0:
-                projections[(r["vs"], r["bind"], r["proj_offset"])][f] = xy(r["proj_px"])
+            if int(r.get("proj_offset", -1)) >= 0 and int(r.get("projections",1))==1:
+                track=projections[(r["vs"],r["bind"],r.get("elem","0"),r["proj_offset"],r.get("proj_t","unknown"))]
+                track[f]=None if f in track else xy(r["proj_px"])
         if k == "draw" and r["blend"] == "1" and r["test"] == r["write"] == "0":
             hud.append([f, int(r["p"]), r["fs"]])
     for key in duplicates:
@@ -341,7 +480,7 @@ def analyze_phase(rows):
             vp = list(map(float, r["vp"].split(",")))
             if len(vp) != 16 or not all(map(math.isfinite, vp)):
                 raise ValueError("VP inválida")
-            poses[f] = (tuple(r[v] for v in VIEW), xy(r["center_px"]))
+            poses[f] = ((r.get("flip_y"),)+tuple(r[v] for v in VIEW), xy(r["center_px"]))
     gates = Counter()
     tested = set()
     for (k, f), r in unique.items():
@@ -362,6 +501,8 @@ def analyze_phase(rows):
                     for ch, field in zip("oueam", ("outside","undefined","edge","agree","mismatch")):
                         if grid.count(ch) != int(r[field]):
                             raise ValueError("grade de profundidade inconsistente")
+                    if 45-grid.count("x")!=int(r["projected"]):
+                        raise ValueError("pontos projetados inconsistentes")
                     grids[f] = [grid[i:i+9] for i in range(0,45,9)]
                 for name in ["projected", "outside", "undefined", "edge", "agree", "mismatch"]:
                     depth[name] += int(r[name])
@@ -380,7 +521,7 @@ def analyze_phase(rows):
             continue
         key = tuple(r[x] for x in ("vs","bind","elem","first_offset","first_t"))
         series = tracks[key]
-        series[f] = None if f in series else (tuple(pose[v] for v in VIEW), xy(r["first_px"]))
+        series[f] = None if f in series else ((pose.get("flip_y"),)+tuple(pose[v] for v in VIEW), xy(r["first_px"]))
     leads = []
     for key,series in tracks.items():
         series = {f:x for f,x in series.items() if x is not None}
@@ -391,10 +532,10 @@ def analyze_phase(rows):
     proj_fit = []
     for key, samples in projections.items():
         # A pure projection is a separate lead, never a substitute for a VP.
-        series = {f: (poses[f][0], pt) for f, pt in samples.items() if f in poses}
+        series = {f: (poses[f][0], pt) for f, pt in samples.items() if f in poses and pt is not None}
         if longest(series) >= 16:
             proj_fit.append(dict(source=key, fits=[x for x in jitter_fit(series) if x["frames"] >= 16]))
-    return dict(events=kinds, camera_motion=camera_motion(unique,poses), scope=acquisition_scope(rows), acquisition=acquisition, depth_grid=grids,
+    return dict(events=kinds, camera_motion=camera_motion(unique,poses,rows,schema), scope=acquisition_scope(rows), acquisition=acquisition, depth_grid=grids,
                 longest_consensus_frames=longest(poses),
                 recorded_without_callback=sum(1 for f, state in frames.items()
                                               if state=="recorded" and ("pose",f) not in unique),
@@ -403,7 +544,8 @@ def analyze_phase(rows):
                 vp_sources_vs_bind_offset_transpose=found.most_common(12), pair_gates=gates,
                 longest_run_with_depth_test=longest(tested), depth_points=depth,
                 unverified_center_tracks=leads, jitter_from_vp=jitter_fit(poses), jitter_from_projection=proj_fit,
-                possible_hud_frame_pass_fs=hud[-12:])
+                possible_hud_frame_pass_fs=hud, hud_passes=hud_summary(rows,frames),
+                native_calls=[r for k,r in rows if k=="native"])
 
 
 def analyze(path):
@@ -416,7 +558,24 @@ def analyze(path):
         if not 1 <= phase <= 4:
             raise ValueError("fase inválida")
         phases[phase].append((k, r))
-    return dict(session=meta, static_manifest=static_manifest(rows), phases={i: analyze_phase(phases[i]) for i in range(1, 5)})
+    reports = {i: analyze_phase(phases[i],meta.get("temporal_schema",0)) for i in range(1,5)}
+    issues = []
+    if meta.get("malformed") or meta.get("truncated"):
+        issues.append("archive")
+    for i,r in reports.items():
+        if (r["missing_frames"] or r["duplicate_keys"] or r["recorded_without_callback"]
+                or r["poses"]!=32 or r["frame_status"]["recorded"]!=32):
+            issues.append(f"capture_{i}")
+        m = r["camera_motion"]
+        if m["verified_pairs"]!=31:
+            issues.append(f"motion_{i}")
+        if (meta.get("temporal_schema",0)>=6 or r["events"]["witness"]):
+            if len(m["witnesses"])!=31 or m["unmatched_witness_frames"]:
+                issues.append(f"witness_{i}")
+            hud = r["hud_passes"]
+            if hud["reported_frames"]!=32 or hud["incomplete_frames"]:
+                issues.append(f"hud_{i}")
+    return dict(session=meta, coverage_issues=issues, static_manifest=static_manifest(rows), phases=reports)
 
 
 if __name__ == "__main__":

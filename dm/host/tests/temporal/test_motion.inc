@@ -67,6 +67,14 @@ static void motion_check(void) {
     const uint32_t *data=(const uint32_t *)tv_gpu.store.ptr;
     for (unsigned i=0;i<ntests;i++) {
         const tv_push *pc=&tests[i];
+        for (unsigned y=16;y<TV_H;y+=160) {
+            char row[TV_ROW_BYTES];
+            const uint8_t *base=(const uint8_t *)(data+pc->sample_base);
+            assert(!tv_row(base,TV_W,y,pc->stamp^1024u,row));
+            assert(tv_row(base,TV_W,y,pc->stamp,row) && strlen(row)==9*88);
+            if (i==1 && getenv("TD_WITNESS"))
+                printf("[dm] [vk] tdk: witness ns=1 tid=1 phase=1 f=3 y=%u data=%s\n",y,row);
+        }
         float tr[16]; memcpy(tr,pc->row,sizeof tr);
         vt_raster_matrix(tr,pc->flip_y);
         for (unsigned y=16;y<TV_H;y+=32) for (unsigned x=16;x<TV_W;x+=32) {

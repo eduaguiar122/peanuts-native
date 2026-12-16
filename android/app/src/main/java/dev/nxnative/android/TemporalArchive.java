@@ -45,7 +45,8 @@ final class TemporalArchive {
         MessageDigest sha=MessageDigest.getInstance("SHA-256");
         Map<String,Integer> counters=new TreeMap<>();
         int[] frames=new int[5], poses=new int[5];
-        int records=0, bad=0, fieldsOk=0; boolean capped=false;
+        int[] captured=new int[5];
+        int records=0, bad=0, fieldsOk=0, witnessRows=0, expectedRows=0; boolean capped=false;
         StringBuilder trace=new StringBuilder("{\"traceEvents\":[");
         File tmp=File.createTempFile("tdk-",".part",target.getParentFile());
         try {
@@ -79,7 +80,14 @@ final class TemporalArchive {
                     bytes+=data.length; records++; out.write(data); sha.update(data);
                     counters.merge(kind,1,Integer::sum);
                     if(kind.equals("pose") && "1".equals(fields.get("consensus"))) poses[phase]++;
-                    if(kind.equals("motion") && "ok".equals(fields.get("gate"))) fieldsOk++;
+                    if(kind.equals("motion") && "ok".equals(fields.get("gate"))) {
+                        fieldsOk++;
+                        long count=number(fields,"rows");
+                        if(count<1 || count>7) bad++;
+                        else expectedRows+=(int)count;
+                    }
+                    if(kind.equals("witness")) witnessRows++;
+                    if(kind.equals("frame") && "recorded".equals(fields.get("status"))) captured[phase]++;
                     if(kind.equals("frame")) {
                         frames[phase]++;
                         long us=number(fields,"elapsed_ns")/1000;
@@ -97,13 +105,17 @@ final class TemporalArchive {
                 counters.forEach((k,v)->metrics.add("{\"name\":\"tdk."+k+"\",\"description\":\"events\",\"type\":\"counter\",\"value\":"+v+"}"));
                 put(out,"metrics.json",metrics.toString());
                 put(out,"trace.json",trace.append("]}").toString());
-                put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":5,\"metadata\":"+object(meta)+
+                boolean partial=bad>0 || capped || expectedRows!=witnessRows || fieldsOk!=124;
+                for(int phase=1;phase<=4;phase++)
+                    partial|=frames[phase]!=33 || captured[phase]!=32 || poses[phase]!=32;
+                meta.put("capture_status",partial?"partial":"recorded");
+                put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":6,\"metadata\":"+object(meta)+
                     ",\"records\":"+records+",\"malformed\":"+bad+",\"truncated\":"+capped+
                     ",\"frames_including_discovery\":"+Arrays.toString(frames)+",\"camera_fields_ok\":"+fieldsOk+",\"consensus\":"+Arrays.toString(poses)+"}");
             }
             if(tmp.length()>LIMIT || !tmp.renameTo(target)) throw new IOException("Falha ao gravar o ZIP");
         } finally { tmp.delete(); }
-        return fieldsOk+" pares com vetores conferidos · matrizes por fase "+poses[1]+" / "+poses[2]+" / "+poses[3]+" / "+poses[4]+
-            (bad>0 || capped?" · captura parcial":"");
+        return fieldsOk+"/124 pares aceitos pelo produtor · matrizes por fase "+poses[1]+" / "+poses[2]+" / "+poses[3]+" / "+poses[4]+
+            ("partial".equals(meta.get("capture_status"))?" · captura parcial":"");
     }
 }

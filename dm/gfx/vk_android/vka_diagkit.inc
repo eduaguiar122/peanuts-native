@@ -2,7 +2,7 @@
 // snapshots until publication. No waits, guest writes, external layer or file I/O.
 #include "../../temporal/diagkit.h"
 #include <unistd.h>
-enum { TD_PREFIX=1024, TD_UB=TD_PREFIX*VP_BIND, TD_Z=TD_PATCH*TD_PATCH*4,
+enum { TD_PREFIX=1024, TD_PRIMARY=TD_PREFIX*VP_BIND, TD_UB=2*TD_PRIMARY, TD_Z=TD_PATCH*TD_PATCH*4,
        TD_STENCIL=TD_POINTS*TD_Z, TD_PLANES=2, TD_PLANE=(TD_STENCIL+TD_POINTS*4+15)&~15,
        TD_SIZE=TD_UB+TD_PLANES*TD_PLANE,
        TD_COUNT=TD_FRAMES*TD_PHASES };
@@ -15,6 +15,9 @@ typedef struct {
     vp_job job;
     uint64_t hash[VP_BIND], submission[VP_BIND], depth_submit;
     unsigned at_pass[VP_BIND], first, last_write, planes, depth_off, touched, failed, discontinuity;
+    // A second, distinct descriptor in the same pass is a control, never a voter.
+    vp_range alternate[VP_BIND];
+    unsigned alt_draw[VP_BIND];
     vt_camera early;
     unsigned sources,slot[2],confirmed,mrt,motion_pass,stamp;
     const char *reason;
@@ -39,6 +42,9 @@ static struct {
     unsigned limited, missing, dropped, changes, graph, targets, hud;
     uint64_t start, last_fs, last_dst;
     unsigned last_state;
+    unsigned hud_first,hud_last,hud_hits,hud_after,hud_passes,hud_lost,pass_start,base,level;
+    uint64_t hud_fs,serial;
+    unsigned generation;
     uint64_t keys[1024];
     int eligible;
 } td;
@@ -55,9 +61,9 @@ static void td_finish(void) {
     const char *state=tdw.step==0?"discovery":td.sent?"recorded":td.cap?"allocation":
         !td.depth_count?"no_depth":!td.score?"no_profile":!td.matched?"profile_changed":
         td.storage?"storage_write":td.narrow?"viewport":td.invalid?"no_ubo":"unsupported";
-    TDLOG("frame","step=%u status=%s passes=%u depth=%u excluded=%u matches=%u rect_reject=%u storage=%u invalid=%u draws=%u indexed=%u duplicate=%u indirect=%u overflow=%u cs=%u hud_like=%u graph=%u unresolved=%u limited=%u dropped=%u elapsed_ns=%llu",
+    TDLOG("frame","step=%u status=%s passes=%u depth=%u excluded=%u matches=%u rect_reject=%u storage=%u invalid=%u draws=%u indexed=%u duplicate=%u indirect=%u overflow=%u cs=%u hud_like=%u hud_lost=%u graph=%u unresolved=%u limited=%u dropped=%u elapsed_ns=%llu",
         tdw.step,state,td.passes,td.depth_count,td.unsupported,td.matched,td.narrow,td.storage,td.invalid,
-        td.draws,td.indexed,td.repeated,td.indirect,td.geometry,td.cs,td.hud,td.graph,td.missing,td.limited,td.dropped,td_time()-td.start);
+        td.draws,td.indexed,td.repeated,td.indirect,td.geometry,td.cs,td.hud,td.hud_lost,td.graph,td.missing,td.limited,td.dropped,td_time()-td.start);
     if (tdw.step && td.matched)
         TDLOG("acquisition","attempts=%u unbound=%u no_descriptor=%u zero_buffer=%u short_range=%u alignment=%u overflow=%u exhausted=%u",
             td.tries,td.unbound,td.descriptor,td.zero_buffer,td.short_range,td.alignment,td.overflow,td.exhausted);
@@ -79,7 +85,7 @@ static int td_tick(void) {
     tc_frame();
     td.start=td_time();
     if (!tdw.step) {
-        TDLOG("begin","schema=5 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u",TD_FRAMES,TD_SIZE*TD_COUNT,
+        TDLOG("begin","schema=6 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u",TD_FRAMES,TD_SIZE*TD_COUNT,
             V.props.apiVersion,V.props.driverVersion,V.props.vendorID,V.props.deviceID);
     } else { td.target=profile; td.score=td_score(profile); }
     return 1;
@@ -88,6 +94,11 @@ static void td_begin(vka_img *const images[9],const uint32_t levels[9],const uin
     if (!td_tick()) return;
     td.passes++; td_zwrite=0; td.last_fs=0; td.changes=0; td.eligible=td.same_image=td.matching=td.selected=td.prior=0;
     td.pass=(td_pass){0};
+    td.hud_hits=td.hud_after=0;
+    td.pass_start=td.draws;
+    td.serial=images[0]?images[0]->serial:0;
+    td.generation=images[0]?images[0]->pose_generation:0;
+    td.level=levels[0]; td.base=bases[0];
     if (td.graph && td.passes>128) td.dropped++;
     if (td.graph && td.passes<=128) {
         char out[680]=""; size_t used=0;
@@ -182,7 +193,17 @@ static void td_uniforms(const vka_dstate *d,uint64_t vs) {
         if (k<p->n) {
             td_tmp.seen[k]++;
             if (p->ranges[k].src!=bi->buffer || p->ranges[k].off!=bi->offset ||
-                td_tmp.bound_size[k]!=bi->range) td_tmp.rotated[k]++;
+                td_tmp.bound_size[k]!=bi->range) {
+                td_tmp.rotated[k]++;
+                unsigned bytes=p->ranges[k].bytes;
+                if (k>=td.prior && !td_tmp.alternate[k].src &&
+                        (bi->buffer!=p->ranges[k].src || bi->offset!=p->ranges[k].off) &&
+                        (!r->size || r->size>=bytes) && bi->range!=VK_WHOLE_SIZE && bi->range>=bytes &&
+                        !(bi->offset%4) && bi->offset<=UINT64_MAX-bytes) {
+                    td_tmp.alternate[k]=(vp_range){bi->buffer,bi->offset,vs,r->binding,bytes};
+                    td_tmp.alt_draw[k]=td.draws;
+                }
+            }
             continue;
         }
         if ((r->size && r->size<64) || bi->range<64 || bi->range==VK_WHOLE_SIZE) { td.short_range++; td_tmp.bad++; continue; }
@@ -224,7 +245,12 @@ static void td_draw(const vka_dstate *d,vka_shader *const sh[VKA_NSTAGE],const p
         td_edges(1,fs);
     } else if (td.graph && sh[1] && td.changes>=5 &&
         (td.last_fs!=fs || td.last_state!=(unsigned)(blend+test*2+write*4))) td.dropped++;
-    if (blend && !test && !write) td.hud++;
+    // Track the full pass independently of the short resource graph budget.
+    if (blend && !test && !write) {
+        td.hud++;
+        if (!td.hud_hits++) { td.hud_first=td.draws; td.hud_fs=fs; }
+        td.hud_last=td.draws;
+    } else if (td.hud_hits) td.hud_after++;
     if (!td.eligible || !write || !vs) return;
     if (indirect) td.indirect++;
     if (di && !indirect && di->instances==1 && di->ibuf && count>=3) {
@@ -286,6 +312,14 @@ static void td_cs(const vka_shader *s) {
 }
 
 static void td_end(void) {
+    if (td.hud_hits && tdw.step) {
+        if (td.hud_passes++<32)
+            TDLOG("hud","p=%u first=%u last=%u start=%u end=%u hits=%u other_after=%u fs=%016llx serial=%llu gen=%u mip=%u layer=%u layers=%u area=%ux%u discard=%u",
+                td.passes,td.hud_first,td.hud_last,td.pass_start+1,td.draws,td.hud_hits,td.hud_after,
+                (unsigned long long)td.hud_fs,(unsigned long long)td.serial,td.generation,td.level,td.base,R.cnl[0],
+                R.area.extent.width,R.area.extent.height,(unsigned)R.c_dc&1);
+        else td.hud_lost+=td.hud_hits;
+    }
     if (td.graph && td.passes<=128)
         TDLOG("close","p=%u discard=%u depth_update=%u storage=%u zwrite=%u",td.passes,(unsigned)R.c_dc,!!R.dwrote,!!R.swrite,!!td_zwrite);
     tc_end();
@@ -323,6 +357,11 @@ static void td_end(void) {
         vp_range *r=&p->ranges[j];
         VkBufferCopy copy={r->off,base+j*TD_PREFIX,r->bytes};
         vk.vkCmdCopyBuffer(g_cb,r->src,td_memory.buf,1,&copy);
+        const vp_range *alt=&td_tmp.alternate[j];
+        if (alt->src) {
+            VkBufferCopy second={alt->off,base+TD_PRIMARY+j*TD_PREFIX,alt->bytes};
+            vk.vkCmdCopyBuffer(g_cb,alt->src,td_memory.buf,1,&second);
+        }
     }
     if (take_z) {
         td_tmp.depth_off=TD_UB+(td_tmp.planes++%TD_PLANES)*TD_PLANE;
@@ -390,7 +429,7 @@ static void td_complete(void *arg) {
         mismatch+=status[0]=='d';
         if ((i==s->slot[0] || i==s->slot[1]) && strcmp(status,"equal")) s->confirmed=0;
         int offset=-1, transposed=-1, projection=-1, first_offset=-1, first_t=-1;
-        unsigned candidates=0;
+        unsigned candidates=0,projections=0; int proj_t=-1;
         float cx=0,cy=0,first_x=0,first_y=0;
         for (unsigned a=0;a+64<=r->bytes;a+=16) {
             float m[16]; memcpy(m,p->data+i*TD_PREFIX+a,64);
@@ -398,7 +437,9 @@ static void td_complete(void *arg) {
                 vt_camera c;
                 if (!vt_decode(m,t,(float)p->v.w/p->v.h,&c)) continue;
                 if (c.projection) {
+                    projections++;
                     if (projection<0) {
+                        proj_t=t;
                         projection=(int)a;
                         cx=c.center[0]*p->v.w*.5f; cy=c.center[1]*p->v.h*.5f;
                     }
@@ -415,10 +456,21 @@ static void td_complete(void *arg) {
                 if (k==16) { offset=(int)a; transposed=t; }
             }
         }
-        VLOG("tdk: ubo ns=%llu tid=%d phase=%u f=%llu slot=%u vs=%016llx bind=%u bytes=%u source=%s gpu=done region=%u submit=%llu pass=%u draw=%u elem=%u mask=%u guest=%llu bound=%llu seen=%u rotated=%u candidates=%u first_offset=%d first_t=%d first_px=%.7g,%.7g vp_offset=%d transpose=%d proj_offset=%d proj_px=%.7g,%.7g",
+        const char *second="none";
+        if (s->alternate[i].src) {
+            const uint8_t *alt=p->data+TD_PRIMARY+i*TD_PREFIX;
+            second=!memcmp(alt,p->data+i*TD_PREFIX,r->bytes)?"equal":"different";
+            if (offset>=0) {
+                float m[16]; vt_camera c;
+                memcpy(m,alt+offset,sizeof m);
+                second=!vt_decode(m,transposed,(float)p->v.w/p->v.h,&c)?"undecodable":
+                    tv_same(&c,&p->camera)?"same_vp":"other_vp";
+            }
+        }
+        VLOG("tdk: ubo ns=%llu tid=%d phase=%u f=%llu slot=%u vs=%016llx bind=%u bytes=%u source=%s gpu=done region=%u submit=%llu pass=%u draw=%u elem=%u mask=%u guest=%llu bound=%llu seen=%u rotated=%u candidates=%u first_offset=%d first_t=%d first_px=%.7g,%.7g vp_offset=%d transpose=%d proj_offset=%d proj_px=%.7g,%.7g projections=%u proj_t=%d second=%s second_draw=%u",
             td_time(),(int)gettid(),p->v.shot,(unsigned long long)p->v.frame,i,(unsigned long long)r->shader,r->bind,r->bytes,status,
             s->region[i],(unsigned long long)s->submission[i],s->at_pass[i],s->draw[i],s->elem[i],s->mask[i],
-            (unsigned long long)s->guest_size[i],(unsigned long long)s->bound_size[i],s->seen[i],s->rotated[i],candidates,first_offset,first_t,first_x,first_y,offset,transposed,projection,cx,cy);
+            (unsigned long long)s->guest_size[i],(unsigned long long)s->bound_size[i],s->seen[i],s->rotated[i],candidates,first_offset,first_t,first_x,first_y,offset,transposed,projection,cx,cy,projections,proj_t,second,s->alt_draw[i]);
     }
     memset(p->data,0,TD_UB);
     unsigned bins[256]={0},labels=0,nonzero=0,zcount=0;
