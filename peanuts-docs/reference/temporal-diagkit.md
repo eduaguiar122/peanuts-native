@@ -1,5 +1,6 @@
 # Temporal DiagKit · dev12
 
+**[Dev14 · Coleta após a confirmação da GPU e auditoria do aparelho](tdk14/README.md)**
 **[Dev13 · Contrato, protótipo e verificação](tdk13/README.md)** · [Roteiro de revisão](tdk13/CLAUDE.md). Os valores de memória e o esquema abaixo descrevem a dev12.
 
 ## Objetivo e uso no Android
