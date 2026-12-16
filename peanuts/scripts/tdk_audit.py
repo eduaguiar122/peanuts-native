@@ -446,6 +446,31 @@ def sgsr_summary(events, witnesses, *, unordered_clock=False):
                 panel_target_hz=60, base_target_fps=30, base_budget_ms=1000/30, private_output=True)
 
 
+def upload_intervals(events, mode):
+    """The discovery interval is excluded. Keep span size distinct from upload bytes."""
+    if mode not in ("motion", "sgsr"):
+        raise ValueError("Unknown TDK test mode")
+    flags = [r.get("sgsr") for k,r in events if k=="begin"]
+    if flags != [str(int(mode=="sgsr"))]:
+        raise ValueError("Renderer and launcher disagree about test mode")
+    if mode=="motion" and any(k=="sgsr" for k,_ in events):
+        raise ValueError("Unexpected SGSR2 in motion-only capture")
+    frames = [r for k,r in events if k=="frame" and int(r["step"])>0]
+    if len(frames)!=64:
+        raise ValueError("Expected 64 upload intervals")
+    totals = Counter()
+    times = []
+    for r in frames:
+        fields = {k:int(r.get("gw_"+k,-1)) for k in ("calls","wide","tiny","bytes","ns")}
+        if min(fields.values())<0 or max(fields["wide"],fields["tiny"])>fields["calls"]:
+            raise ValueError("Missing or inconsistent upload counts")
+        times.append(fields.pop("ns")/1e6)
+        totals.update(fields)
+    times.sort()
+    return dict(intervals=len(times), totals=dict(totals),
+                prepare_gw_ms=dict(mean=sum(times)/len(times), p50=times[31], p95=times[60], maximum=times[-1]))
+
+
 def audit(archive, log, output):
     meta, events = load(archive)
     if meta.get("temporal_schema") not in (6,7,8) or meta.get("truncated") or meta.get("malformed"):
@@ -459,6 +484,11 @@ def audit(archive, log, output):
     for kind,row in events:
         groups[int(row["phase"])].append((kind,row))
     phases = {}
+    test_mode=meta["metadata"].get("test_mode")
+    if meta["metadata"].get("app")=="0.2.1-dev16" and not test_mode:
+        raise ValueError("Missing dev16 test mode")
+    if test_mode and (test_mode=="sgsr") != (meta["metadata"].get("sgsr_output")=="private"):
+        raise ValueError("Inconsistent private output setting")
     slots=64 if meta["temporal_schema"]>=8 else 32
     for i, phase in report["phases"].items():
         steps = sorted(int(r["step"]) for k,r in groups[i] if k=="frame")
@@ -466,6 +496,8 @@ def audit(archive, log, output):
                 or phase["recorded_without_callback"] or phase["poses"]!=slots):
             raise ValueError(f"Incomplete frame records in phase {i}")
         phases[i] = summarize(phase,groups[i],output,meta["temporal_schema"])
+        if test_mode:
+            phases[i]["gpu_write_uploads"]=upload_intervals(groups[i], test_mode)
         if meta["metadata"].get("sgsr_output")=="private" or any(k=="sgsr" for k,_ in groups[i]):
             # The original dev15 read the timestamp entry points directly while
             # recording compute commands through the optional threaded encoder.
@@ -493,6 +525,8 @@ def audit(archive, log, output):
             if phase["composition_gates"]["ordered_samples"]!=3:
                 issues.append(f"composition_{i}")
     result=dict(records=len(events),schema=meta["temporal_schema"],output=output,coverage_issues=issues,phases=phases)
+    if test_mode:
+        result["test_mode"]=test_mode
     if slots==64:
         result["producer_status"]=meta["metadata"].get("capture_status")
         result["motion_pairs"]={k:sum(p["motion_pairs"][k] for p in phases.values())
