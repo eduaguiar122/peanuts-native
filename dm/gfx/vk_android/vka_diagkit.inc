@@ -19,9 +19,9 @@ typedef struct {
     vp_range alternate[VP_BIND];
     unsigned alt_draw[VP_BIND];
     vt_camera early;
-    unsigned sources,slot[2],confirmed,mrt,motion_pass,stamp;
+    unsigned sources,slot[2],confirmed,mrt,motion_pass,gpu_count;
+    uint64_t gpu_vs[VP_BIND];
     const char *reason;
-    const uint8_t *sample;
     unsigned has_stencil, anchor_pass;
     uint64_t guest_size[VP_BIND], bound_size[VP_BIND];
     unsigned mask[VP_BIND], draw[VP_BIND], elem[VP_BIND], seen[VP_BIND], rotated[VP_BIND];
@@ -30,7 +30,7 @@ typedef struct {
 } td_snapshot;
 static td_snapshot td_queue[TD_COUNT], td_tmp;
 static vka_span td_memory;
-static uint8_t td_ready[TD_COUNT];
+static _Atomic unsigned char td_ready[TD_COUNT];
 static unsigned td_used, td_sent, td_sealed;
 static void td_publish(void);
 static td_window tdw;
@@ -81,11 +81,11 @@ static int td_tick(void) {
     if (!td_active) return 0;
     td_pass profile=td.target;
     memset(&td,0,sizeof td);
-    td.graph=tdw.step>=1 && tdw.step<=3;
+    td.graph=tdw.step==6 || tdw.step==32 || tdw.step==58;
     tc_frame();
     td.start=td_time();
     if (!tdw.step) {
-        TDLOG("begin","schema=7 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u",TD_FRAMES,TD_SIZE*TD_COUNT,
+        TDLOG("begin","schema=8 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u",TD_FRAMES,TD_SIZE*TD_COUNT,
             V.props.apiVersion,V.props.driverVersion,V.props.vendorID,V.props.deviceID);
     } else { td.target=profile; td.score=td_score(profile); }
     return 1;
@@ -399,7 +399,9 @@ static void td_compare(const td_snapshot *a,const td_snapshot *b) {
     if (x->v.shot!=y->v.shot) return;
     unsigned common=0;
     for (unsigned i=0;i<x->voters;i++) for (unsigned j=0;j<y->voters;j++) common+=x->votes[i]==y->votes[j];
-    tv_report(a,b,common);
+#if !defined(__ANDROID__) && !defined(TD_TEST_MOTION)
+    tv_report(a,b,common,&(tv_result){.reason="mock"});
+#endif
     float tr[16]={0};
     const char *gate=x->v.frame+1!=y->v.frame?"gap":a->discontinuity || b->discontinuity || !vt_same_view(&x->v,&y->v) || a->fmt!=b->fmt ||
         a->reverse!=b->reverse || a->origin!=b->origin || a->flip_y!=b->flip_y?"view":!x->valid || !y->valid?"matrix":
@@ -492,6 +494,14 @@ static void td_complete(void *arg) {
                 if (k==16) { offset=(int)a; transposed=t; }
             }
         }
+        // Only descriptor copies recorded by the time of the Z anchor can
+        // support that anchor. Count independent VS keys, never bindings.
+        if (offset>=0 && candidates==1 && r->shader && s->at_pass[i] &&
+            s->at_pass[i]<=s->motion_pass && s->submission[i] && s->submission[i]<=s->depth_submit) {
+            unsigned k=0;
+            while (k<s->gpu_count && s->gpu_vs[k]!=r->shader) k++;
+            if (k==s->gpu_count) s->gpu_vs[s->gpu_count++]=r->shader;
+        }
         const char *second="none";
         if (s->alternate[i].src) {
             const uint8_t *alt=p->data+TD_PRIMARY+i*TD_PREFIX;
@@ -526,8 +536,8 @@ static void td_complete(void *arg) {
     char matrix[360]=""; size_t len=0;
     if (p->voters) for (int i=0;i<16 && len<sizeof matrix;i++)
         len+=(size_t)snprintf(matrix+len,sizeof matrix-len,"%s%.9g",i?",":p->valid?" vp=":" provisional=",p->camera.m[i]);
-    VLOG("tdk: pose ns=%llu tid=%d phase=%u f=%llu submit=%llu first=%u last_write=%u planes=%u motion_pass=%u early_ok=%u motion_status=%s discontinuity=%u zsubmit=%llu p=%u serial=%llu gen=%llu layer=%u vk=%u rect=%ux%u reverse=%u origin_ll=%u flip_y=%u ubos=%u pending=%u unmapped=%u different=%u missing=%u range=%u capped=%u votes=%u consensus=%u zpoints=%u stencil=%u labels=%u nonzero=%u center_px=%.7g,%.7g jitter_applied=0%s",
-        td_time(),(int)gettid(),p->v.shot,(unsigned long long)p->v.frame,(unsigned long long)p->fence,s->first,s->last_write,s->planes,s->motion_pass,s->confirmed,s->reason?s->reason:"no_mrt",s->discontinuity,(unsigned long long)s->depth_submit,s->pass,
+    VLOG("tdk: pose ns=%llu tid=%d phase=%u f=%llu submit=%llu first=%u last_write=%u planes=%u motion_pass=%u early_ok=%u sample_slot=%u gpu_votes=%u motion_status=%s discontinuity=%u zsubmit=%llu p=%u serial=%llu gen=%llu layer=%u vk=%u rect=%ux%u reverse=%u origin_ll=%u flip_y=%u ubos=%u pending=%u unmapped=%u different=%u missing=%u range=%u capped=%u votes=%u consensus=%u zpoints=%u stencil=%u labels=%u nonzero=%u center_px=%.7g,%.7g jitter_applied=0%s",
+        td_time(),(int)gettid(),p->v.shot,(unsigned long long)p->v.frame,(unsigned long long)p->fence,s->first,s->last_write,s->planes,s->motion_pass,s->confirmed,(unsigned)(s-td_queue),s->gpu_count,s->reason?s->reason:"no_mrt",s->discontinuity,(unsigned long long)s->depth_submit,s->pass,
         (unsigned long long)p->v.serial,(unsigned long long)p->v.generation,p->v.layer,s->fmt,p->v.w,p->v.h,s->reverse,s->origin,s->flip_y,
         p->n,s->pending,s->unmapped,mismatch,s->absent,s->bad,s->over,p->voters,p->valid,zcount,p->stencil,labels,nonzero,
         p->camera.center[0]*p->v.w*.5f,p->camera.center[1]*p->v.h*.5f,matrix);
@@ -548,6 +558,9 @@ static void td_publish(void) {
 }
 void vka_diagkit_commit(uint64_t fence,int submitted) {
     tm_commit(fence,submitted);
+#if defined(__ANDROID__) || defined(TD_TEST_MOTION)
+    tv_commit(fence,submitted);
+#endif
     while (tc_sent<tc_used) {
         tc_sample *v=&tc_jobs[tc_sent++]; v->fence=fence;
         if (submitted) vka_after(fence,tc_done,v);

@@ -1,6 +1,6 @@
 // Run the same Vulkan pipeline, layout and embedded module as Android.
 // Fixed synthetic depth, including a disoccluded sample and an undefined one.
-enum { TD_COUNT=128, TV_W=1440, TV_H=810 };
+enum { TD_COUNT=256, TV_W=1440, TV_H=810 };
 typedef struct { VkBuffer buf; uint8_t *ptr; VkDeviceSize off; } vka_span;
 static struct {VkPhysicalDeviceProperties props; VkDevice dev;} V;
 #define TV_FUNCS(X) X(vkCreateDescriptorSetLayout) X(vkCreatePipelineLayout) X(vkCreateShaderModule) \
@@ -47,7 +47,7 @@ static void motion_record(void) {
     if (getenv("TD_MOTION_MATRICES")) assert(extra);
     for (unsigned i=0;i<TD_COUNT;i++) {
         tv_push *pc=&tests[i];
-        *pc=(tv_push){.w=TV_W,.h=TV_H,.previous=n,.field=2*n,.sample_base=4*n+TV_SAMPLE_WORDS*i,.stamp=0x54400000u|(i<<10),.flip_y=(i==1 || i>=3)};
+        *pc=(tv_push){.w=TV_W,.h=TV_H,.previous=n,.field=TV_PLANES*n,.sample_base=(TV_PLANES+2)*n+TV_SAMPLE_WORDS*i,.stamp=0x54400000u|(i<<10),.flip_y=(i==1 || i>=3)};
         if (i<3) {
             pc->row[0]=pc->row[5]=pc->row[10]=pc->row[15]=1;
             pc->row[3]=i==0?0:(i==1?40.f:-40.f)/TV_W;
@@ -102,7 +102,7 @@ static void motion_check(void) {
         }
     }
     if (ntests==3) {
-        unsigned j=2*tv_gpu.pixels+2*(400*TV_W+720);
+        unsigned j=TV_PLANES*tv_gpu.pixels+2*(400*TV_W+720);
         // A neighbor supplies motion, but a silhouette must have zero confidence.
         unsigned edge=j-64;
         assert(vt_half(data[edge+1]>>16)==3 && vt_half(data[edge+1]&65535)==0);

@@ -39,11 +39,17 @@ static int pending;
 static int vka_tex_gw_overlay(uint64_t a,size_t n,void *p){return !pending;}
 static void ub_apply(uint64_t a,void *p,size_t n){}
 static int vka_tex_rs_input(int i,vka_rs_input *x){*x=(vka_rs_input){i,1440,810,37};return 1;}
-static uint8_t stage[16000000];
+static uint8_t stage[26000000];
 static int vka_static(size_t n,int al,vka_span *s){static unsigned used; assert(n+used<=sizeof stage);*s=(vka_span){(VkBuffer)1,stage+used,used}; used+=n;return 1;}
 static void vka_barrier(VkCommandBuffer cb){}
 static unsigned calls;
 static void copy(VkCommandBuffer cb,VkImage im,VkImageLayout l,VkBuffer b,uint32_t n,VkBufferImageCopy *rg){
+#ifdef TD_TEST_MOTION
+    if (n==1) {
+        assert(rg->imageExtent.width==1440 && rg->imageExtent.height==810);
+        return;
+    }
+#endif
     assert(n==45 && l==VK_IMAGE_LAYOUT_GENERAL);
     for (int i=0;i<45;i++) {
         assert(rg[i].imageOffset.x>=0 && rg[i].imageOffset.x<1920 && rg[i].imageOffset.y<1080);
@@ -61,7 +67,9 @@ static struct {unsigned n; VkWriteDescriptorSet w[2]; uint64_t ad[2];}g_w;
 static void cp(VkCommandBuffer cb,VkBuffer b,VkBuffer dst,unsigned n,VkBufferCopy *rg){
  assert(rg->size==64 && n==1); memcpy(stage+rg->dstOffset,(void*)(uintptr_t)b,rg->size);
 }
-static struct {typeof(&copy) vkCmdCopyImageToBuffer;typeof(&cp) vkCmdCopyBuffer;}vk={copy,cp};
+static void barrier_stub(VkCommandBuffer cb,...){}
+static struct {typeof(&copy) vkCmdCopyImageToBuffer;typeof(&cp) vkCmdCopyBuffer;
+    typeof(&barrier_stub) vkCmdPipelineBarrier;}vk={copy,cp,barrier_stub};
 
 static unsigned nc;
 static struct{void(*cb)(void*);void *arg;}cmd[72];
@@ -76,8 +84,49 @@ static int td_active, trigger, td_zwrite;
 static uint64_t frame;
 #define VKA_ENV(key,fallback) trigger
 static uint64_t vka_temporal_frame(void) {return frame;}
+#ifdef TD_TEST_MOTION
+#include "tdk_witness.h"
+enum { TV_PLANES=6 };
+typedef struct {float row[16]; unsigned w,h,current,previous,field,sample_base,stamp,flip_y;} tv_push;
+static struct {unsigned pixels; vka_span store;} tv_gpu;
+static int vka_depth_zero(void){return 1;}
+static void tv_invalidate_push(void){}
+static int tv_create(unsigned w,unsigned h) {
+    static uint32_t scratch[8*1440*810+256*TV_SAMPLE_WORDS];
+    tv_gpu.store.ptr=(uint8_t*)scratch;
+    tv_gpu.pixels=w*h;
+    return 1;
+}
+// Mock only the shader. Production slot selection, validation and export
+// code run against a stationary camera and a flat 24-bit depth surface.
+static void tv_dispatch(VkCommandBuffer cb,const tv_push *pc) {
+    unsigned i=(pc->stamp>>10)&255u,n=tv_gpu.pixels;
+    assert(pc->current==i%6*n && pc->previous==(i-1)%6*n && pc->field==6*n);
+    assert(pc->sample_base==8*n+i*TV_SAMPLE_WORDS);
+    uint32_t *out=(uint32_t*)tv_gpu.store.ptr+pc->sample_base;
+    for (unsigned y=16;y<pc->h;y+=32) for (unsigned x=16;x<pc->w;x+=32) {
+        unsigned k=4*((y>>5)*64+(x>>5));
+        out[k+2]=0x3f000000u;
+        out[k+3]=pc->stamp|3u|(3u<<3)|(3u<<6);
+        if (y%160==16 && x%160==16) {
+            unsigned j=TV_GRID_WORDS+8*(y/160*12+x/160);
+            out[j]=y*pc->w+x;
+            for (unsigned a=1;a<=4;a++) out[j+a]=0x800000;
+            out[j+6]=0x42003c00;
+            out[j+7]=pc->stamp;
+        }
+    }
+}
+#endif
 #include "vka_diagkit.inc"
 int main(int argc, char **argv){
+    td_window window={0};
+    assert(td_next(&window,1,1));
+    for(unsigned i=1;i<=TD_FRAMES;i++) {
+        assert(td_next(&window,i+1,2) && window.phase==1 && window.step==i);
+        assert(!td_next(&window,i+1,2));
+    }
+    assert(td_next(&window,TD_FRAMES+2,2) && window.phase==2 && window.step==0);
     int negative=argc>1 && !strcmp(argv[1],"negative");
     vka_img a={.img=(VkImage)1,.serial=12,.d={1440,810},.samples=1,.depth=1,.layers=1,.usage=1,.aspect=1,.w=1440,.h=810,.f={37}};
     vka_img *images[9]={&a};uint32_t zeros[9]={0};
@@ -114,7 +163,16 @@ int main(int argc, char **argv){
             if(trigger==4 && k==16) depth.samples=4;
             else depth.samples=1;
             td_begin(images,zeros,zeros);
-            if (!td_active) {assert(k==TD_FRAMES+1);while(nc){--nc;cmd[nc].cb(cmd[nc].arg);}continue;}
+            if (!td_active) {
+                assert(k==TD_FRAMES+1);
+                while(nc){--nc;cmd[nc].cb(cmd[nc].arg);}
+#ifdef TD_TEST_MOTION
+                while(tv_next<td_sent) { unsigned before=tv_next; tv_pump(); assert(tv_next>before); }
+                tv_commit(frame*2,1);
+                while(nc){--nc;cmd[nc].cb(cmd[nc].arg);}
+#endif
+                continue;
+            }
             vs.key=11;
             for(int j=0;j<10;j++) {
                 alternate[3]=trigger==2?2.f:1.f;
@@ -153,11 +211,26 @@ int main(int argc, char **argv){
             d.color.blend_en=1;
             td_begin(images,zeros,zeros);td_draw(&d,sh,NULL,&di);td_end();
             d.color.blend_en=0;
+#ifdef TD_TEST_MOTION
+            for(int retry=0;retry<4;retry++) tv_pump();
+#endif
             td_cs(sh[5]);vka_diagkit_commit(frame*2+1,!(negative && trigger==4 && k==5));
             if(k%3==0 || k==TD_FRAMES) while(nc){--nc;cmd[nc].cb(cmd[nc].arg);}
         }
     }
-    assert(td_used==127 && tc_used==24 && !nc);
+    assert(td_used==255 && tc_used==24 && !nc);
+#ifdef TD_TEST_MOTION
+    assert(tv_next==td_sent && tv_sent==tv_queued);
+    if (!negative) {
+        assert(tv_queued==249);
+        tv_push unused; unsigned common=0;
+        assert(!strcmp(tv_prepare(1,&unused,&common),"expired"));
+        common=0;
+        td_queue[1].gpu_count=1;
+        assert(!strcmp(tv_prepare(1,&unused,&common),"gpu_sources"));
+        td_queue[1].gpu_count=2;
+    }
+#endif
     if (negative) {
         unsigned failed=0, stale=0, discontinuity=0;
         for(unsigned i=0;i<td_used;i++){
@@ -176,6 +249,7 @@ int main(int argc, char **argv){
         assert(s->flip_y && s->motion_pass==3 && s->confirmed==(s->job.v.frame%2==1));
         assert(s->job.n==2 && s->first==1 && s->last_write==2 && s->pass==3 && s->planes==2);
         assert(s->at_pass[1]==2 && s->submission[0]+1==s->submission[1] && s->depth_submit==s->submission[1]);
+        assert(s->gpu_count==2);
         assert(td_ready[i] && td_queue[i].job.valid && td_queue[i].job.voters==2);
         for(unsigned j=0;j<TD_UB;j++) assert(!td_queue[i].job.data[j]);
     }

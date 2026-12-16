@@ -1,6 +1,7 @@
-// Only the TDK path creates this pipeline. One immutable descriptor covers two
+// Only the TDK path creates this pipeline. One immutable descriptor covers six
 // GPU-ordered depth planes, the scratch field and per-frame completion samples.
 #include "tdk_motion_spv.h"
+enum { TV_PLANES=6 };
 #include "tdk_witness.h"
 typedef struct {
     float row[16];
@@ -20,8 +21,10 @@ static struct {
 static int tv_create(unsigned w,unsigned h) {
     if (tv_gpu.state) return tv_gpu.state>0 && w*h<=tv_gpu.pixels;
     tv_gpu.state=-1;
-    unsigned n=(w*h+63u)&~63u;
-    VkDeviceSize size=4ull*(4*n+TD_COUNT*TV_SAMPLE_WORDS);
+    // A dynamic-resolution scene can start below the nominal render size.
+    unsigned n=w*h<1440u*810u?1440u*810u:w*h;
+    n=(n+63u)&~63u;
+    VkDeviceSize size=4ull*((TV_PLANES+2)*n+TD_COUNT*TV_SAMPLE_WORDS);
     if (size>V.props.limits.maxStorageBufferRange || !vka_static(size,V.props.limits.minStorageBufferOffsetAlignment,&tv_gpu.store)) return 0;
     tv_gpu.pixels=n;
     VkDescriptorSetLayoutBinding b={0,VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,1,VK_SHADER_STAGE_COMPUTE_BIT,NULL};

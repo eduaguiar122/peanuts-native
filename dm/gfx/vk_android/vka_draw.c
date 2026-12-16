@@ -239,6 +239,9 @@ static void vt_end_pass(void);
 static int td_active, td_zwrite;
 static void td_begin(vka_img *const images[9], const uint32_t levels[9], const uint32_t bases[9]);
 static void td_end(void);
+#ifdef __ANDROID__
+static void tv_pump(void);
+#endif
 static void rs_frame_note(void) {
     uint64_t frame = vka_temporal_frame();
     if (rs_window.started && frame == rs_window.frame) return;
@@ -503,6 +506,9 @@ void vka_rp_end(void) {
     vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     // PEANUTS end
     if (td_active) td_end();
+#ifdef __ANDROID__
+    tv_pump();
+#endif
     if (vkrs_selective(vka_rs_q)) vt_end_pass();
     vka_xp_ts(g_cb, 1);
     bcrt_flush();        // block-compressed targets drawn through shadows: their blocks back (bcrt_attach)

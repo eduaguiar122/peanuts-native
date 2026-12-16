@@ -25,7 +25,7 @@ def load(path):
                 raise ValueError("sessão maior que 64 MiB")
             meta = json.loads(z.read("session.json"))
             raw = z.read("logs.jsonl")
-            if meta["temporal_schema"] not in (1,2,3,4,5,6,7) or sha256(raw).hexdigest() != meta["metadata"]["logs_sha256"]:
+            if meta["temporal_schema"] not in (1,2,3,4,5,6,7,8) or sha256(raw).hexdigest() != meta["metadata"]["logs_sha256"]:
                 raise ValueError("schema ou SHA-256 inválido")
             rows = []
             for i, line in enumerate(raw.splitlines(), 1):
@@ -261,6 +261,11 @@ def replay_witness(rows, motion, previous, current, w, h):
     cols = reprojection(previous,current)
     sy = -1 if motion["flip_y"]=="1" else 1
     stamp = None
+    if "gpu_common" in motion:
+        slot=int(current["sample_slot"])
+        if not 0<=slot<256:
+            raise ValueError("invalid sample slot")
+        stamp=0x54400000 | (slot<<10)
     out = Counter()
     peak = 0.
     for r in rows:
@@ -276,7 +281,7 @@ def replay_witness(rows, motion, previous, current, w, h):
             dilated = bool(tag & 512)
             if stamp is None:
                 stamp = tag & ~1023
-            if ((tag & ~1023)!=stamp or stamp>>17!=0x54400000>>17 or max(state,alt,still)>4
+            if ((tag & ~1023)!=stamp or ("gpu_common" not in motion and stamp>>17!=0x54400000>>17) or max(state,alt,still)>4
                     or not all(math.isfinite(v) for v in (dx,dy,z,fx,fy)) or not 0<=z<=1
                     or max(samples)>0xffffff or alpha not in range(5)
                     or confidence!=int(alpha==3 and not dilated)):
@@ -373,6 +378,31 @@ def motion_controls(r, x, y, bins):
         return None
 
 
+def gpu_voters(poses, rows):
+    """Rebuild the set of distinct VS votes available at the depth anchor."""
+    voters=defaultdict(set)
+    for k,r in rows:
+        if k!="ubo":
+            continue
+        f=int(r["f"])
+        p=poses.get(("pose",f))
+        if (p and r["gpu"]=="done" and r["candidates"]=="1" and int(r["vp_offset"])>=0
+                and int(r["vs"],16) and 0<int(r["pass"])<=int(p["motion_pass"])
+                and 0<int(r["submit"])<=int(p["zsubmit"])):
+            voters[f].add(r["vs"])
+    return voters
+
+
+def motion_sources(version, voters, f, x, y, r):
+    if version<8:
+        return y["motion_status"]=="computed" and all(z["early_ok"]=="1" for z in (x,y))
+    common=len(voters[f-1] & voters[f])
+    return (common>=2 and int(r["gpu_common"])==common and int(x["sample_slot"])+1==int(y["sample_slot"])
+            and all(z["motion_status"]=="deferred" and int(z["gpu_votes"])==len(voters[i])
+                    and z["vk"]=="129" and z["reverse"]=="1" and int(z["motion_pass"])>0
+                    for i,z in ((f-1,x),(f,y))))
+
+
 def camera_motion(unique, poses, rows, schema):
     """Verify dense camera fields separately from the later sparse Z probes."""
     gates, totals, status = Counter(), Counter(), Counter()
@@ -380,6 +410,7 @@ def camera_motion(unique, poses, rows, schema):
     evidence, errors, probes = {}, {}, defaultdict(list)
     version = max((int(r["schema"]) for k,r in rows if k=="begin"), default=0)
     version = max(version,schema)
+    voters=gpu_voters(unique,rows) if version>=8 else None
     for kind,r in rows:
         if kind=="witness":
             probes[int(r["f"])].append(r)
@@ -397,8 +428,8 @@ def camera_motion(unique, poses, rows, schema):
             if (f not in poses or f-1 not in poses or int(r["prev"]) != f-1
                     or poses[f][0] != poses[f-1][0] or not pair or int(pair["common"]) < 2
                     or int(pair["prev"]) != f-1 or int(r["pass"]) != int(y["motion_pass"])
-                    or y["motion_status"] != "computed"
-                    or any(z["early_ok"] != "1" or int(z["discontinuity"]) for z in (x,y))):
+                    or not motion_sources(version,voters,f,x,y,r)
+                    or any(int(z["discontinuity"]) for z in (x,y))):
                 gate = "incomplete"
             else:
                 w,h = map(int,y["rect"].split("x"))
@@ -492,6 +523,8 @@ def depth_spans(rows, unique):
 
 
 def analyze_phase(rows, schema=0):
+    schema=max(schema,max((int(r["schema"]) for k,r in rows if k=="begin"),default=0))
+    expected_frames=64 if schema>=8 else 32
     kinds = Counter(k for k, _ in rows)
     unique = {}
     duplicates = set()
@@ -591,7 +624,7 @@ def analyze_phase(rows, schema=0):
                 recorded_without_callback=sum(1 for f, state in frames.items()
                                               if state=="recorded" and ("pose",f) not in unique),
                 graph=resource_graph(rows), bindings=binding_audit(rows), duplicate_keys=len(duplicates), frame_status=Counter(frames.values()),
-                missing_frames=max(0, 33-len(frames)), poses=len(poses), ubo=slots,
+                missing_frames=max(0, expected_frames+1-len(frames)), poses=len(poses), ubo=slots,
                 vp_sources_vs_bind_offset_transpose=found.most_common(12), pair_gates=gates,
                 longest_run_with_depth_test=longest(tested), depth_points=depth,
                 unverified_center_tracks=leads, jitter_from_vp=jitter_fit(poses), jitter_from_projection=proj_fit,
@@ -614,14 +647,15 @@ def analyze(path):
     if meta.get("malformed") or meta.get("truncated"):
         issues.append("archive")
     for i,r in reports.items():
+        expected=64 if meta.get("temporal_schema",0)>=8 or any(k=="begin" and int(row["schema"])>=8 for k,row in phases[i]) else 32
         if (r["missing_frames"] or r["duplicate_keys"] or r["recorded_without_callback"]
-                or r["poses"]!=32 or r["frame_status"]["recorded"]!=32):
+                or r["poses"]!=expected or r["frame_status"]["recorded"]!=expected):
             issues.append(f"capture_{i}")
         if meta.get("temporal_schema",0)>=7 or r["events"]["depth_span"]:
-            if r["depth_spans"]["gates"]["ok"]!=32:
+            if r["depth_spans"]["gates"]["ok"]!=expected:
                 issues.append(f"depth_span_{i}")
         m = r["camera_motion"]
-        if m["verified_pairs"]!=31:
+        if m["verified_pairs"]!=expected-1:
             issues.append(f"motion_{i}")
         if (meta.get("temporal_schema",0)>=6 or r["events"]["witness"]):
             # A skipped CPU estimate or a history reset produces no witnesses.
@@ -630,7 +664,7 @@ def analyze(path):
                     or m["unmatched_witness_frames"] or m["gates"]["witness"]):
                 issues.append(f"witness_{i}")
             hud = r["hud_passes"]
-            if hud["reported_frames"]!=32 or hud["incomplete_frames"]:
+            if hud["reported_frames"]!=expected or hud["incomplete_frames"]:
                 issues.append(f"hud_{i}")
     return dict(session=meta, coverage_issues=issues, static_manifest=static_manifest(rows), phases=reports)
 

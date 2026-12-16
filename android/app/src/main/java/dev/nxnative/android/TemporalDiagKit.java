@@ -24,7 +24,7 @@ final class TemporalDiagKit {
         if(active) dialog.setMessage("Captura em andamento. Volte ao jogo e aguarde as quatro fases.");
         else if(exporting) dialog.setMessage("Preparando o ZIP…");
         else {
-            dialog.setMessage((sent==0?"Teste de cor, profundidade e HUD. Alvo de saída 1920×1080. Use o pack existente. Mantenha a escala da coleta anterior e use 30 FPS. Desative a geração de quadros. Siga os quatro avisos durante 30 segundos. Mantenha o jogo em primeiro plano.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
+            dialog.setMessage((sent==0?"Teste de cor, profundidade e HUD. Alvo de saída 1920×1080. Use o pack existente. Mantenha a escala da coleta anterior e use 30 FPS. Desative a geração de quadros. Siga os quatro avisos por cerca de 40 segundos. Mantenha o jogo em primeiro plano.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
                 "\n\nO ZIP inclui vínculos Vulkan, dados do aparelho, hashes e análise dos módulos SPIR-V de base, estatísticas, amostras esparsas de cor, profundidade e movimento e matrizes candidatas. Sem imagens completas, saves ou memória bruta.");
             if(sent<4) dialog.setPositiveButton(sent==0?"Iniciar":"Continuar",(d,w)->start(a,id));
             if(sent>0) dialog.setNeutralButton("Compartilhar ZIP",(d,w)->share(a,id));
@@ -49,8 +49,26 @@ final class TemporalDiagKit {
                 return;
             }
             sent++;
-            ui.postDelayed(()->next(a),4600);
-        },2400);
+            ui.postDelayed(()->awaitPhase(a,sent,0),6500);
+        },3500);
+    }
+    private static void awaitPhase(GameActivity a,int phase,int attempts) {
+        if(a.isDestroyed() || a.isFinishing() || !a.hasWindowFocus()) { active=false; return; }
+        File log=session;
+        new Thread(()->{
+            boolean ready=false;
+            try { ready=TemporalArchive.settled(log,phase); } catch(java.io.IOException ignored) {}
+            boolean done=ready;
+            ui.post(()->{
+                if(!active || phase!=sent) return;
+                if(!done && attempts<8) {
+                    ui.postDelayed(()->awaitPhase(a,phase,attempts+1),1000);
+                    return;
+                }
+                if(!done && !a.isDestroyed()) show(a,"Fase "+phase+" sem confirmação completa. Guarde o ZIP.");
+                ui.postDelayed(()->next(a),done?0:3500);
+            });
+        },"tdk-progress").start();
     }
     private static void share(GameActivity a,String id) {
         if(session==null || exporting || active) return;

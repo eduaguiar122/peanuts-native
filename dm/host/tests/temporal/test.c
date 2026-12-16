@@ -136,7 +136,7 @@ int main(void) {
         else {
             // Bind the producer's actual RGBA16F field as the GSR2 velocity input.
             unsigned n=tv_gpu.pixels;
-            tv_push args={.w=W,.h=H,.previous=n,.field=2*n,.sample_base=4*n+127*TV_SAMPLE_WORDS};
+            tv_push args={.w=W,.h=H,.previous=n,.field=TV_PLANES*n,.sample_base=(TV_PLANES+2)*n+255*TV_SAMPLE_WORDS};
             memcpy(args.row,pc.tr,sizeof args.row);
             tv_dispatch(cb,&args); barrier();
             VkBufferImageCopy mv={.bufferOffset=tv_gpu.store.off+4ull*args.field,

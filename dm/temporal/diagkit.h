@@ -4,14 +4,14 @@
 #include <math.h>
 #include <stdint.h>
 
-enum { TD_PHASES=4, TD_FRAMES=32, TD_PATCH=9, TD_POINTS=45 };
+enum { TD_PHASES=4, TD_FRAMES=64, TD_PATCH=9, TD_POINTS=45 };
 typedef struct { uint64_t frame; unsigned phase, step, seen; } td_window;
-// One calibration frame followed by 32 samples per trigger. A replay frame,
+// One calibration frame followed by 64 samples per trigger. A replay frame,
 // not a display refresh or an interpolated present, advances the window.
 static inline int td_next(td_window *w, uint64_t frame, unsigned request) {
     if (w->seen && frame==w->frame) return 0;
     w->frame=frame; w->seen=1;
-    if (request>0 && request<=TD_PHASES && request>w->phase) {
+    if (request>0 && request<=TD_PHASES && request>w->phase && (!w->phase || w->step>=TD_FRAMES)) {
         w->phase=request; w->step=0;
     } else if (w->phase && w->step<=TD_FRAMES) w->step++;
     return w->phase && w->step<=TD_FRAMES;

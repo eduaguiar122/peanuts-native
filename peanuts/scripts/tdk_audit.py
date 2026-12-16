@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-check a schema 6 or 7 TDK archive with its launch log. Output aggregates only."""
+"""Cross-check a schema 6, 7 or 8 TDK archive with its launch log. Output aggregates only."""
 import argparse
 from collections import Counter, defaultdict
 import json
@@ -291,8 +291,8 @@ def summarize(phase, events, output, schema=6):
 
 def audit(archive, log, output):
     meta, events = load(archive)
-    if meta.get("temporal_schema") not in (6,7) or meta.get("truncated") or meta.get("malformed"):
-        raise ValueError("Expected intact schema 6 or 7 archive")
+    if meta.get("temporal_schema") not in (6,7,8) or meta.get("truncated") or meta.get("malformed"):
+        raise ValueError("Expected intact schema 6, 7 or 8 archive")
     if log is not None:
         info, plain = load(log)
         if not info.get("unverified_log") or not events or plain != events:
@@ -302,12 +302,21 @@ def audit(archive, log, output):
     for kind,row in events:
         groups[int(row["phase"])].append((kind,row))
     phases = {}
+    slots=64 if meta["temporal_schema"]>=8 else 32
     for i, phase in report["phases"].items():
         steps = sorted(int(r["step"]) for k,r in groups[i] if k=="frame")
-        if (steps!=list(range(33)) or phase["duplicate_keys"] or phase["missing_frames"]
-                or phase["recorded_without_callback"] or phase["poses"]!=32):
+        if (steps!=list(range(slots+1)) or phase["duplicate_keys"] or phase["missing_frames"]
+                or phase["recorded_without_callback"] or phase["poses"]!=slots):
             raise ValueError(f"Incomplete frame records in phase {i}")
         phases[i] = summarize(phase,groups[i],output,meta["temporal_schema"])
+        if slots==64:
+            graph=sorted(int(r["step"]) for k,r in groups[i] if k=="frame" and r["graph"]=="1")
+            begins=[r for k,r in groups[i] if k=="begin"]
+            if (len(begins)!=1 or begins[0]["schema"]!="8" or begins[0]["slots"]!="64"
+                    or graph!=[6,32,58]):
+                raise ValueError(f"Unexpected capture schedule in phase {i}")
+            end=max(int(r["ns"]) for k,r in groups[i] if k=="frame")
+            phases[i].update(graph_steps=graph,window_ms=(end-int(begins[0]["ns"]))/1e6)
     if sum(p["dense"]["ok"] for p in phases.values()) != int(meta["camera_fields_ok"]):
         raise ValueError("Producer and offline validation disagree")
     issues = report["coverage_issues"]

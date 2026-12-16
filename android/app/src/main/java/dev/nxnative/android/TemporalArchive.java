@@ -13,6 +13,33 @@ final class TemporalArchive {
     private static final int LIMIT=64*1024*1024, MAX_LINES=32000;
     private static final Pattern EVENT=Pattern.compile("^.*?\\[vk] tdk: ([a-z_]+) ([a-zA-Z0-9_.,=+ /-]+)$");
     private static final Pattern PAIR=Pattern.compile("([A-Za-z0-9_]+)=([A-Za-z0-9_.,+/-]+)");
+    // Poll on a worker only. A final motion event can trail the last frame
+    // because both the descriptor snapshot and the compute dispatch need fences.
+    static boolean settled(File log,int phase) throws IOException {
+        try(RandomAccessFile in=new RandomAccessFile(log,"r")) {
+            long end=in.length();
+            int n=(int)Math.min(end,4L*1024*1024);
+            in.seek(end-n);
+            byte[] buf=new byte[n];
+            in.readFully(buf);
+            String tail=new String(buf,StandardCharsets.ISO_8859_1);
+            String key=" phase="+phase+" f=";
+            int frames=0, poses=0, motion=0;
+            for(int start=0,stop; start<n; start=stop+1) {
+                int tag=tail.indexOf("[vk] tdk: ",start);
+                if(tag<0) break;
+                stop=tail.indexOf('\n',tag);
+                if(stop<0) break;
+                String line=tail.substring(tag,stop);
+                if(!line.contains(key)) continue;
+                if(line.startsWith("[vk] tdk: frame ")) frames++;
+                if(line.startsWith("[vk] tdk: pose ")) poses++;
+                if(line.startsWith("[vk] tdk: motion ")) motion++;
+            }
+            return frames==65 && poses==64 && motion==63;
+        }
+    }
+
     static String quote(String value) {
         StringBuilder out=new StringBuilder("\"");
         for(int i=0;i<value.length();i++) {
@@ -107,17 +134,17 @@ final class TemporalArchive {
                 counters.forEach((k,v)->metrics.add("{\"name\":\"tdk."+k+"\",\"description\":\"events\",\"type\":\"counter\",\"value\":"+v+"}"));
                 put(out,"metrics.json",metrics.toString());
                 put(out,"trace.json",trace.append("]}").toString());
-                boolean partial=colors==0 || spans!=128 || bad>0 || capped || expectedRows!=witnessRows || fieldsOk!=124;
+                boolean partial=colors==0 || spans!=256 || bad>0 || capped || expectedRows!=witnessRows || fieldsOk!=252;
                 for(int phase=1;phase<=4;phase++)
-                    partial|=frames[phase]!=33 || captured[phase]!=32 || poses[phase]!=32;
+                    partial|=frames[phase]!=65 || captured[phase]!=64 || poses[phase]!=64;
                 meta.put("capture_status",partial?"partial":"recorded");
-                put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":7,\"metadata\":"+object(meta)+
+                put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":8,\"metadata\":"+object(meta)+
                     ",\"records\":"+records+",\"malformed\":"+bad+",\"truncated\":"+capped+
                     ",\"frames_including_discovery\":"+Arrays.toString(frames)+",\"camera_fields_ok\":"+fieldsOk+",\"consensus\":"+Arrays.toString(poses)+"}");
             }
             if(tmp.length()>LIMIT || !tmp.renameTo(target)) throw new IOException("Falha ao gravar o ZIP");
         } finally { tmp.delete(); }
-        return spans+"/128 comparações de Z · "+colors+" grades RGB · "+fieldsOk+"/124 pares de movimento"+
+        return spans+"/256 comparações de Z · "+colors+" grades RGB · "+fieldsOk+"/252 pares de movimento"+
             ("partial".equals(meta.get("capture_status"))?" · captura parcial":"");
     }
 }

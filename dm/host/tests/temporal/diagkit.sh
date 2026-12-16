@@ -13,12 +13,19 @@ if [ -n "${VULKAN_INCLUDE:-}" ]; then set -- -idirafter "$VULKAN_INCLUDE"; fi
     -fno-sanitize-recover=all -I "$inc" "$@" "$test/diagkit_mock.c" -lm -pthread -o "$t/mock"
 "$t/mock" > "$t/replay.log"
 "$t/mock" negative > "$t/negative.log"
+"${CC:-cc}" -std=gnu11 -O1 -Wall -Wno-unused-function -Werror -fsanitize=undefined \
+    -fno-sanitize-recover=all -DTD_TEST_MOTION -I "$inc" "$@" "$test/diagkit_mock.c" -lm -pthread -o "$t/deferred"
+"$t/deferred" > "$t/deferred.log"
+"$t/deferred" negative > "$t/failed.log"
 cat > "$t/TestArchive.java" <<'JAVA'
 package dev.nxnative.android;
 import java.io.File;
 import java.util.LinkedHashMap;
 class TestArchive {
     public static void main(String[] args) throws Exception {
+        if(args[0].endsWith("deferred.log") &&
+            (!TemporalArchive.settled(new File(args[0]),3) || TemporalArchive.settled(new File(args[0]),4)))
+            throw new AssertionError("complete vs incomplete phase");
         System.out.println(TemporalArchive.write(new File(args[0]),new File(args[1]),new LinkedHashMap<>()));
     }
 }
@@ -28,13 +35,28 @@ if [ -n "${TD_WITNESS_LOG:-}" ]; then
 fi
 javac -d "$t" "$java/TemporalArchive.java" "$t/TestArchive.java"
 java -cp "$t" dev.nxnative.android.TestArchive "$t/replay.log" "$t/testkit.zip"
+java -cp "$t" dev.nxnative.android.TestArchive "$t/deferred.log" "$t/deferred.zip"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=peanuts/scripts python3 - "$t" <<'PY'
 import sys,zipfile,os
 from pathlib import Path
 from temporal_diagkit import analyze, analyze_phase,load
 s=Path(sys.argv[1])
+deferred=analyze(s/"deferred.zip")["phases"]
+assert deferred==analyze(s/"deferred.log")["phases"]
+assert [r["camera_motion"]["verified_pairs"] for r in deferred.values()]==[63,63,62,61]
+assert all(not r["camera_motion"]["witness_errors"] for r in deferred.values())
+assert all(r["camera_motion"]["status"]["deferred"] for r in deferred.values())
+assert analyze(s/"failed.log")["phases"][4]["recorded_without_callback"]==1
+events=[(k,r) for k,r in load(s/"deferred.zip")[1] if r["phase"]=="4"]
+# Slots above 127 must be independently attested even when the CPU had no VP.
+pose=next(r for k,r in events if k=="pose" and r["early_ok"]=="0" and int(r["sample_slot"])>200)
+pose["sample_slot"]="0"
+assert analyze_phase(events)["camera_motion"]["verified_pairs"]<61
+changed=next(r for k,r in events if k=="motion" and r["gate"]=="ok")
+changed["gpu_common"]="1"
+assert analyze_phase(events)["camera_motion"]["gates"]["incomplete"]>=2
 negative=analyze(s/"negative.log")["phases"]
-assert negative[1]["poses"]==0 and negative[1]["scope"]["provisional"]==32
+assert negative[1]["poses"]==0 and negative[1]["scope"]["provisional"]==64
 assert negative[1]["unverified_center_tracks"] and not negative[1]["jitter_from_vp"]
 assert negative[2]["pair_gates"]["view"]>=2
 assert negative[3]["pair_gates"]["stale_depth"]==2
@@ -45,21 +67,22 @@ assert negative[3]["depth_spans"]["gates"]["stale"]==1
 p=analyze(s/"testkit.zip")['phases']
 assert p==analyze(s/"replay.log")['phases']
 print([ (v['poses'],v['pair_gates'],v['longest_run_with_depth_test']) for v in p.values()])
-assert sum(x['pair_gates']['ok'] for x in p.values())==121
-assert p[1]['longest_run_with_depth_test']==31
+assert sum(x['pair_gates']['ok'] for x in p.values())==249
+assert p[1]['longest_run_with_depth_test']==63
 assert p[1]['graph']['stats']['view_change']==30
-assert p[1]['longest_consensus_frames']==32
-assert sum(x["second_same_vp"] for x in p[1]["bindings"].values())==32
-assert sum(x["second_other_vp"] for x in p[2]["bindings"].values())==32
-assert p[1]['scope']==dict(discontinuity=0, late_depth=32, stale_depth=0, provisional=0, multiple_vs=32)
+assert p[1]['longest_consensus_frames']==64
+assert [int(r["step"]) for k,r in load(s/"testkit.zip")[1] if k=="frame" and r["graph"]=="1"]==[6,32,58]*4
+assert sum(x["second_same_vp"] for x in p[1]["bindings"].values())==64
+assert sum(x["second_other_vp"] for x in p[2]["bindings"].values())==64
+assert p[1]['scope']==dict(discontinuity=0, late_depth=64, stale_depth=0, provisional=0, multiple_vs=64)
 assert p[1]['recorded_without_callback']==0
-assert p[1]["depth_spans"]["gates"]["single"]==32
+assert p[1]["depth_spans"]["gates"]["single"]==64
 assert any(k=="color" and r["rgb"]=="80"*135 for k,r in load(s/"testkit.zip")[1])
-assert p[1]["hud_passes"]["hits"]==32 and p[1]["hud_passes"]["incomplete_frames"]==[]
+assert p[1]["hud_passes"]["hits"]==64 and p[1]["hud_passes"]["incomplete_frames"]==[]
 assert analyze(s/"testkit.zip")["session"]["metadata"]["capture_status"]=="partial"
-assert len(p[1]['depth_grid'])==31
+assert len(p[1]['depth_grid'])==63
 assert len(p[1]['unverified_center_tracks'])==2
-assert all(row['even_gpu_pending']==row['odd_equal']==16 for row in p[1]['bindings'].values())
+assert all(row['even_gpu_pending']==row['odd_equal']==32 for row in p[1]['bindings'].values())
 rows=[(k,r) for k,r in load(s/"testkit.zip")[1] if r["phase"]=="1"]
 # Atomicity: a single motion pair needs two CPU confirmations and an
 # independent post-submit camera consensus. Its own Z precedes the late probe.
