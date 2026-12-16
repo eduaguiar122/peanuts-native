@@ -1,0 +1,391 @@
+{
+  "coverage_issues": [
+    "motion_2",
+    "motion_3",
+    "sgsr_2",
+    "sgsr_3",
+    "sgsr_4"
+  ],
+  "log_cross_checked": true,
+  "motion_pairs": {
+    "eligible": 224,
+    "resolution_resets": 28,
+    "total": 252,
+    "verified": 222
+  },
+  "output": "1920x1080",
+  "phases": {
+    "1": {
+      "agreement": 0.8730775906960597,
+      "composition_gates": {
+        "ordered_samples": 3
+      },
+      "coverage": 0.7878398337071276,
+      "dense": {
+        "ok": 54,
+        "view": 9
+      },
+      "depth_samples": {
+        "appeared": 0,
+        "clear": 5520,
+        "equal": 227760,
+        "farther": 0,
+        "gone": 0,
+        "nearer": 0,
+        "small": 0
+      },
+      "halton_candidates": 0,
+      "max_replay_error_px": 0.0009581164193261406,
+      "motion_pairs": {
+        "eligible": 54,
+        "resolution_resets": 9,
+        "total": 63,
+        "verified": 54
+      },
+      "observed_chains": {
+        "no_graph": 61,
+        "observed": 3
+      },
+      "ordered_viewports": {
+        "1056x594 in 1440x810": 1,
+        "1120x630 in 1440x810": 1,
+        "1440x810 in 1440x810": 1
+      },
+      "poses": 64,
+      "sgsr": {
+        "all_late_depth_missing": [],
+        "base_budget_ms": 33.333333333333336,
+        "base_target_fps": 30,
+        "clip": {
+          "maximum": 0.3489412,
+          "n": 6,
+          "p50": 0.1167049,
+          "p95": 0.3489412
+        },
+        "clock_diagnostics": {
+          "unavailable": 1,
+          "unordered": 5
+        },
+        "clock_status": "unordered_dev15",
+        "counts": {
+          "accumulated_frames": 5,
+          "graph_matches": 1,
+          "points": 864,
+          "rejected": 295,
+          "resets": 1,
+          "used": 468
+        },
+        "delta_y": {
+          "maximum": 0.01651544,
+          "n": 6,
+          "p50": 0.009740252,
+          "p95": 0.01651544
+        },
+        "device_gates": {
+          "ok": 6,
+          "view": 9,
+          "viewport": 48
+        },
+        "gates": {
+          "ok": 6,
+          "view": 9,
+          "viewport": 48
+        },
+        "gpu_ms": {},
+        "history_without_verified_previous": [],
+        "mean_history": 0.4589711000000001,
+        "panel_target_hz": 60,
+        "peak_y": {
+          "maximum": 0.2315674,
+          "n": 6,
+          "p50": 0.1685791,
+          "p95": 0.2315674
+        },
+        "private_output": true,
+        "replay_interval_ms": {
+          "maximum": 598.0925,
+          "n": 64,
+          "p50": 33.115729,
+          "p95": 45.062917
+        }
+      }
+    },
+    "2": {
+      "agreement": 0.8087637338870145,
+      "composition_gates": {
+        "ordered_samples": 3
+      },
+      "coverage": 0.6064533053515215,
+      "dense": {
+        "ok": 54,
+        "validation": 1,
+        "view": 8
+      },
+      "depth_samples": {
+        "appeared": 0,
+        "clear": 59117,
+        "equal": 174112,
+        "farther": 0,
+        "gone": 0,
+        "nearer": 27,
+        "small": 24
+      },
+      "halton_candidates": 0,
+      "max_replay_error_px": 0.0037854538835977716,
+      "motion_pairs": {
+        "eligible": 55,
+        "resolution_resets": 8,
+        "total": 63,
+        "verified": 54
+      },
+      "observed_chains": {
+        "no_graph": 61,
+        "observed": 3
+      },
+      "ordered_viewports": {
+        "1040x585 in 1440x810": 1,
+        "1104x621 in 1440x810": 1,
+        "1440x810 in 1440x810": 1
+      },
+      "poses": 64,
+      "sgsr": {
+        "all_late_depth_missing": [],
+        "base_budget_ms": 33.333333333333336,
+        "base_target_fps": 30,
+        "clip": {
+          "maximum": 0.269135,
+          "n": 5,
+          "p50": 0.2340041,
+          "p95": 0.269135
+        },
+        "clock_diagnostics": {
+          "unordered": 10
+        },
+        "clock_status": "unordered_dev15",
+        "counts": {
+          "accumulated_frames": 4,
+          "graph_matches": 1,
+          "points": 720,
+          "rejected": 282,
+          "resets": 1,
+          "used": 350
+        },
+        "delta_y": {
+          "maximum": 0.005525534,
+          "n": 5,
+          "p50": 0.004288172,
+          "p95": 0.005525534
+        },
+        "device_gates": {
+          "ok": 10,
+          "validation": 1,
+          "view": 8,
+          "viewport": 44
+        },
+        "gates": {
+          "inconsistent": 5,
+          "ok": 5,
+          "validation": 1,
+          "view": 8,
+          "viewport": 44
+        },
+        "gpu_ms": {},
+        "history_without_verified_previous": [
+          1807,
+          1808,
+          1809,
+          1810,
+          1811
+        ],
+        "mean_history": 0.28964841999999996,
+        "panel_target_hz": 60,
+        "peak_y": {
+          "maximum": 0.100708,
+          "n": 5,
+          "p50": 0.04675293,
+          "p95": 0.100708
+        },
+        "private_output": true,
+        "replay_interval_ms": {
+          "maximum": 833.497656,
+          "n": 64,
+          "p50": 33.43776,
+          "p95": 44.967604
+        }
+      }
+    },
+    "3": {
+      "agreement": 0.7577262882876689,
+      "composition_gates": {
+        "ordered_samples": 3
+      },
+      "coverage": 0.8340931899641577,
+      "dense": {
+        "ok": 62,
+        "validation": 1
+      },
+      "depth_samples": {
+        "appeared": 0,
+        "clear": 29,
+        "equal": 229606,
+        "farther": 0,
+        "gone": 3645,
+        "nearer": 0,
+        "small": 0
+      },
+      "halton_candidates": 0,
+      "max_replay_error_px": 0.0024534494119455444,
+      "motion_pairs": {
+        "eligible": 63,
+        "resolution_resets": 0,
+        "total": 63,
+        "verified": 62
+      },
+      "observed_chains": {
+        "no_graph": 61,
+        "observed": 3
+      },
+      "ordered_viewports": {
+        "1440x810 in 1440x810": 3
+      },
+      "poses": 64,
+      "sgsr": {
+        "all_late_depth_missing": [
+          2133
+        ],
+        "base_budget_ms": 33.333333333333336,
+        "base_target_fps": 30,
+        "clip": {
+          "maximum": 0.5036245,
+          "n": 55,
+          "p50": 0.2678797,
+          "p95": 0.4856828
+        },
+        "clock_diagnostics": {
+          "suspect": 1,
+          "unordered": 62
+        },
+        "clock_status": "unordered_dev15",
+        "counts": {
+          "accumulated_frames": 54,
+          "graph_matches": 3,
+          "points": 7920,
+          "rejected": 3010,
+          "resets": 1,
+          "used": 4810
+        },
+        "delta_y": {
+          "maximum": 0.01905596,
+          "n": 55,
+          "p50": 0.009921062,
+          "p95": 0.01674415
+        },
+        "device_gates": {
+          "ok": 62,
+          "validation": 1
+        },
+        "gates": {
+          "inconsistent": 7,
+          "ok": 55,
+          "validation": 1
+        },
+        "gpu_ms": {},
+        "history_without_verified_previous": [
+          2133,
+          2134,
+          2135,
+          2136,
+          2137,
+          2138,
+          2139
+        ],
+        "mean_history": 0.4707591636363636,
+        "panel_target_hz": 60,
+        "peak_y": {
+          "maximum": 0.3969727,
+          "n": 55,
+          "p50": 0.1206055,
+          "p95": 0.2578125
+        },
+        "private_output": true,
+        "replay_interval_ms": {
+          "maximum": 54.729167,
+          "n": 64,
+          "p50": 38.986562,
+          "p95": 46.261667
+        }
+      }
+    },
+    "4": {
+      "agreement": 0.9268062254487593,
+      "composition_gates": {
+        "ordered_samples": 3
+      },
+      "coverage": 0.8724945770065076,
+      "dense": {
+        "ok": 52,
+        "view": 11
+      },
+      "depth_samples": {
+        "appeared": 0,
+        "clear": 2850,
+        "equal": 230427,
+        "farther": 0,
+        "gone": 0,
+        "nearer": 2,
+        "small": 1
+      },
+      "halton_candidates": 0,
+      "max_replay_error_px": 0.0003871362316879719,
+      "motion_pairs": {
+        "eligible": 52,
+        "resolution_resets": 11,
+        "total": 63,
+        "verified": 52
+      },
+      "observed_chains": {
+        "no_graph": 61,
+        "observed": 3
+      },
+      "ordered_viewports": {
+        "1200x675 in 1440x810": 1,
+        "1280x720 in 1440x810": 1,
+        "1344x756 in 1440x810": 1
+      },
+      "poses": 64,
+      "sgsr": {
+        "all_late_depth_missing": [],
+        "base_budget_ms": 33.333333333333336,
+        "base_target_fps": 30,
+        "clip": null,
+        "clock_diagnostics": {},
+        "clock_status": "unordered_dev15",
+        "counts": {},
+        "delta_y": null,
+        "device_gates": {
+          "view": 11,
+          "viewport": 52
+        },
+        "gates": {
+          "view": 11,
+          "viewport": 52
+        },
+        "gpu_ms": {},
+        "history_without_verified_previous": [],
+        "mean_history": null,
+        "panel_target_hz": 60,
+        "peak_y": null,
+        "private_output": true,
+        "replay_interval_ms": {
+          "maximum": 48.051823,
+          "n": 64,
+          "p50": 32.630521,
+          "p95": 45.942865
+        }
+      }
+    }
+  },
+  "producer_status": "partial",
+  "records": 17029,
+  "schema": 8
+}

@@ -1,0 +1,27 @@
+{
+  "1": {
+    "pairs": 54,
+    "centers": 2430,
+    "with_two_common_gpu_sources": 54,
+    "excluded": 9,
+    "max_mean_residual_px": 0.00019277171375687988
+  },
+  "2": {
+    "pairs": 63,
+    "centers": 2779,
+    "with_two_common_gpu_sources": 63,
+    "max_mean_residual_px": 0.0005998352122779944
+  },
+  "3": {
+    "pairs": 63,
+    "centers": 2646,
+    "with_two_common_gpu_sources": 63,
+    "max_mean_residual_px": 0.00029098156216284183
+  },
+  "4": {
+    "pairs": 63,
+    "centers": 2831,
+    "with_two_common_gpu_sources": 63,
+    "max_mean_residual_px": 0.0002816404144088069
+  }
+}

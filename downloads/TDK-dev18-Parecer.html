@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="pt-BR" xml:lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Temporal DiagKit dev18 · capturas dev17</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <style>
+  body{font:17px/1.55 system-ui,sans-serif;color:#182942;background:#f0f4f7;margin:0;max-width:none;padding:0}
+  main{max-width:960px;margin:auto;padding:clamp(14px,4vw,60px);background:white}
+  h1{font-size:clamp(29px,4vw,46px);letter-spacing:-.03em;line-height:1.14;margin:.2em 0 .6em}
+  h2{margin-top:2em;border-top:3px solid #0c776b;padding-top:16px;line-height:1.18;font-size:1.43em}h3{font-size:1.12em}
+  a{color:#06685b;text-decoration-thickness:1px;text-underline-offset:3px}li{margin:.9em 0}ul,ol{padding-left:1.35em}
+  table{border-collapse:collapse;font-size:.87em;display:block;overflow-x:auto;width:100%!important;font-variant-numeric:tabular-nums}
+  td,th{white-space:nowrap;padding:9px;border-bottom:1px solid #cad8dc}th{color:white;background:#173758}tr:nth-child(even){background:#edf5f5}
+  code{overflow-wrap:anywhere}main>p:first-of-type{color:#08655c}
+  @media print{body{font-size:10pt}main{padding:0}table{font-size:8pt}td,th{padding:5px}th{color:black}h2,h3{break-after:avoid}li,table{break-inside:avoid}}
+  </style>
+</head>
+<body><main>
+<h1 id="temporal-diagkit-dev18--capturas-da-dev17-no-aparelho">Temporal
+DiagKit dev18 · capturas da dev17 no aparelho</h1>
+<p><a href="TDK-dev18-Android.html">Simulador do fluxo dev18</a> · <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/review/temporal-diagkit-dev18/peanuts-docs/reference/tdk17/README.md">Parecer
+dev17</a> · <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/review/temporal-diagkit-dev18/peanuts-docs/reference/tdk16/README.md">dev16</a></p>
+<p><strong>Base.</strong> A dev17 (<code>a5e0d52f</code>) rodou no
+aparelho em quatro capturas seguidas. As correções desta rodada estão em
+<code>review/temporal-diagkit-dev18</code>, em dois commits sobre
+<code>a65cf90d</code>. O APK dev18 foi gerado de <code>56fc7eb8</code>.
+Este documento traz só agregados: logs, ZIPs e endereços ficam fora do
+repositório.</p>
+<p><strong>Condições.</strong> Galaxy S24 Ultra, Turnip T31v2, Age of
+Calamity <code>C3CF52BF2B05D731</code>, 30 fps em painel de 60 Hz, com
+resfriador externo ligado o tempo todo. A ordem foi B1 → C1 → C2 → B2:
+primeiro B−C, depois o inverso.</p>
+<h2 id="em-uma-linha">Em uma linha</h2>
+<p><strong>As duas capturas C não testaram o SGSR2.</strong> Ao
+desinstalar a dev16, o Android apagou as preferências e o jogo voltou à
+escala 1x. Nessa escala, a passada que o modo C substitui não existe. Já
+o aviso nas fases 3 e 4 da C2 veio de outra causa: uma fragilidade
+antiga na identidade do perfil de profundidade (F15). Não tem relação
+com a temperatura nem com o resfriador.</p>
+<h2 id="1--o-que-as-quatro-capturas-mostram">1 · O que as quatro
+capturas mostram</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;"></th>
+<th style="text-align: left;">B1</th>
+<th style="text-align: left;">C1</th>
+<th style="text-align: left;">C2</th>
+<th style="text-align: left;">B2</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Modo no ZIP</td>
+<td style="text-align: left;"><code>motion</code></td>
+<td style="text-align: left;"><code>sgsr</code></td>
+<td style="text-align: left;"><code>sgsr</code></td>
+<td style="text-align: left;"><code>motion</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Escala do jogo (log)</td>
+<td style="text-align: left;">1x</td>
+<td style="text-align: left;">1x</td>
+<td style="text-align: left;">1x</td>
+<td style="text-align: left;">1x</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Poses com consenso por fase</td>
+<td style="text-align: left;">64/64/64/64</td>
+<td style="text-align: left;">64/64/64/64</td>
+<td
+style="text-align: left;">64/64/<strong>61</strong>/<strong>63</strong></td>
+<td style="text-align: left;">64/64/64/64</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Pares de movimento verificados</td>
+<td style="text-align: left;">231/252</td>
+<td style="text-align: left;">234/252</td>
+<td style="text-align: left;">244/252</td>
+<td style="text-align: left;">245/252</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Linhas SGSR2 <code>ok</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;"><strong>0</strong>/252</td>
+<td style="text-align: left;"><strong>0</strong>/252</td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Gate dominante do SGSR2</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;"><code>reader</code> 131,
+<code>viewport</code> 103, <code>view</code> 18</td>
+<td style="text-align: left;"><code>reader</code> 244, <code>view</code>
+4</td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Intervalo entre fases (s)</td>
+<td style="text-align: left;">10,0 / 10,0 / 10,1</td>
+<td style="text-align: left;">10,0 / 10,1 / 10,1</td>
+<td style="text-align: left;">10,1 / 10,1 / <strong>30,8</strong></td>
+<td style="text-align: left;">10,1 / 10,1 / 10,2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Térmico nas janelas de jogo</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">2</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Teto de GPU (MHz, em ordem)</td>
+<td style="text-align: left;">1000 → 366</td>
+<td style="text-align: left;">1000 ↔︎ 366</td>
+<td style="text-align: left;">1000 → 422</td>
+<td style="text-align: left;">629 → 422</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">GPU p50 nas janelas de jogo (ms)</td>
+<td style="text-align: left;">22,2</td>
+<td style="text-align: left;">29,1</td>
+<td style="text-align: left;">17,2</td>
+<td style="text-align: left;">23,2</td>
+</tr>
+</tbody>
+</table>
+<p>As linhas de ambiente das quatro capturas são idênticas entre si.
+Comparadas às da dev16, diferem só na versão e na ausência de
+<code>DM_RES_SCALE=810p-1080p</code>. O resfriador manteve o status
+térmico em 1 nas duas primeiras capturas, mas o teto de clock da GPU
+caiu para 366–422 MHz em todas. As capturas não servem para medir C−B:
+em 1x o modo C não despacha o SGSR2 e só copia a entrada de
+1440×810.</p>
+<h2 id="2--defeitos-novos">2 · Defeitos novos</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">ID</th>
+<th style="text-align: left;">Severidade</th>
+<th style="text-align: left;">Local</th>
+<th style="text-align: left;">Sintoma</th>
+<th style="text-align: left;">Causa</th>
+<th style="text-align: left;">Correção</th>
+<th style="text-align: left;">Estado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">F14</td>
+<td style="text-align: left;">Alta (bloqueia C)</td>
+<td style="text-align: left;"><code>TemporalDiagKit.java</code>,
+<code>GameActivity.java</code>, <code>tdk_audit.py</code></td>
+<td style="text-align: left;">C1 e C2 sem nenhuma saída SGSR2;
+<code>scale=unknown</code> no ZIP</td>
+<td style="text-align: left;">Com 1x, a passada seguinte à produtora de
+1440×810 continua em 1440×810. O jogo só sobe para 1080p na composição
+final, e o kit nunca acha a leitora 1440×810 → 1920×1080</td>
+<td style="text-align: left;">O kit lê a escala da execução e recusa C
+fora de 810p → 1080p, com aviso. Mostra a escala no diálogo, grava no
+<code>session.json</code>, e o auditor reporta <code>scale</code> e a
+pendência <code>scale</code></td>
+<td style="text-align: left;"><code>6e6afcef</code>,
+<code>56fc7eb8</code>; falta o aparelho</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F15</td>
+<td style="text-align: left;">Média</td>
+<td style="text-align: left;"><code>vka_diagkit.inc</code> 314–321
+(<code>td_draw</code>), 83–87 (<code>td_finish</code>)</td>
+<td style="text-align: left;">C2, fases 3 e 4: 3 + 1 quadros
+<code>profile_changed</code>, 61 e 63 poses. A espera esgotou as 16
+tentativas e o app avisou "Fase N sem confirmação completa"</td>
+<td style="text-align: left;">A passada é identificada pelo shader de
+vértice do <strong>primeiro</strong> draw. Em cena esparsa (13–22 draws,
+contra 30–60 nas outras fases), o prepass às vezes começa por outro
+shader e às vezes vem em duas passadas sobre a mesma profundidade. O
+quadro se perde e o perfil troca para o outro shader</td>
+<td style="text-align: left;">Proposta: aceitar a passada do perfil
+(mesmo tamanho, formato e cores) quando o shader do perfil aparece num
+dos primeiros draws. Testar no <code>diagkit_mock.c</code> com o
+primeiro draw de outro shader, depois no aparelho</td>
+<td style="text-align: left;">Proposta</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Contraevidência para F15.</strong> Nenhuma das 16 fases das
+capturas dev14–dev16 nem das outras 14 fases da dev17 teve
+<code>profile_changed</code>. Nas fases afetadas, o perfil alternou
+entre dois shaders, sempre com o mesmo alvo de 1440×810 sem cor. A perda
+foi de 4 dos 512 quadros medidos em C1 + C2. Por isso C2 tem 248 linhas
+SGSR2, e não 252.</p>
+<h2 id="3--correções-da-dev17-conferidas-no-aparelho">3 · Correções da
+dev17 conferidas no aparelho</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Correção</th>
+<th style="text-align: left;">Resultado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">F2 · rejeitar alvos quadrados e retrato
+(<code>4dd71a0e</code>)</td>
+<td style="text-align: left;">Fase 1 dos dois B com perfil de 1440×810 e
+64/64 poses (a dev16 B escolheu a sombra de 1024×2048 e teve 0)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F1 · fase sem consenso não aborta a
+auditoria (<code>e21eb65a</code>)</td>
+<td style="text-align: left;">C2 auditada inteira, com
+<code>consensus_3</code> e <code>consensus_4</code> nas pendências</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F5 · contador <code>both</code>
+(<code>ffe1f85d</code>)</td>
+<td style="text-align: left;">Presente nas 16 fases</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F10 · espera e aviso de fase
+(<code>d84e799c</code>)</td>
+<td style="text-align: left;">Em C2, o aviso "sem confirmação completa"
+saiu depois de 16 tentativas e a captura seguiu para a fase 4. Nenhuma
+interrupção nas quatro capturas</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F7 · histórico após saída rejeitada
+(<code>993ac201</code>)</td>
+<td style="text-align: left;">Não verificável: nenhuma saída SGSR2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F11 · kit aberto durante a captura
+(<code>a5e0d52f</code>)</td>
+<td style="text-align: left;">Sem evidência: o aviso não deixa linha no
+log</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4--próximo-experimento-mínimo">4 · Próximo experimento
+mínimo</h2>
+<ol type="1">
+<li>Instale a dev18 <strong>por cima</strong> da dev17, sem desinstalar.
+É o mesmo pacote e a mesma assinatura, então as preferências e o pack
+ficam.</li>
+<li>Em Age of Calamity › Imagem, escolha <strong>Escala de resolução →
+810p → 1080p</strong> e reinicie o jogo. O diálogo do kit deve mostrar
+"Escala desta execução: 810p → 1080p".</li>
+<li>Rode B e C no mesmo trecho, com o resfriador, e guarde log + ZIP de
+cada um.</li>
+</ol>
+<p>Resultado esperado: C com 63 linhas <code>ok</code> nas fases 2 e 3,
+como na dev16; <code>scale=810p-1080p</code> no ZIP; e a primeira
+verificação de F7 no aparelho. Se uma fase avisar sem confirmação, a
+auditoria diz se foi <code>profile_changed</code> (F15).</p>
+<h2 id="verificação-desta-rodada">Verificação desta rodada</h2>
+<ul>
+<li><code>diagkit.sh</code>, <code>test_tdk_audit.py</code> (17 testes)
+e <code>test_tdk16.py</code> passam.</li>
+<li>Simulador dev18 no Playwright: 6 tamanhos de tela e 10 cenários,
+incluindo C recusado em 1x, B em 1x e C em 810p → 1080p. Zero
+falhas.</li>
+<li>As seis capturas de aparelho foram reauditadas. As duas C da dev17
+recebem <code>scale=1</code> e a pendência <code>scale</code>; as da
+dev16, <code>scale=810p-1080p</code>, sem pendência nova.</li>
+<li>APK <code>Peanuts-0.2.1-dev18.apk</code>: pacote
+<code>dev.nxnative.android.peanutsdev</code>, versionCode 200117, a
+mesma chave de depuração descartável da dev17
+(<code>51e7e7e7…0e16</code>), sha256
+<code>bdc92acb193193218cebf0f0b453d72ae91045dbe8f29a23e68fc696d7938315</code>.
+Na varredura, nenhum caminho de build nem dado pessoal; só a lista de
+autores do próprio CPython.</li>
+<li>Não rodou no aparelho: a trava, o campo <code>scale</code> e
+F15.</li>
+</ul>
+</main></body>
+</html>

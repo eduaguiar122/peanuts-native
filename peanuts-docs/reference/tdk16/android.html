@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Temporal DiagKit · Fluxo Android dev16</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102328;color:#edf6f3;font:16px/1.42 system-ui,sans-serif}
+main{min-height:100dvh;display:grid;place-items:center;padding:clamp(8px,3vmin,26px);background:radial-gradient(ellipse at 12% 80%,#53735973,transparent 53%),linear-gradient(146deg,#152531,#22474c)}
+article{width:min(100%,540px);background:#131f26;border:1px solid #577576;border-radius:22px;padding:clamp(14px,4vmin,28px);box-shadow:0 16px 50px #04111660}
+header,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between;color:#9ce4cb;font-size:12px;letter-spacing:.07em}
+h1{font-size:clamp(19px,5vmin,25px);margin:10px 0 6px}p{margin:8px 0 16px;color:#cedcdf}
+button{border:1px solid #658585;color:#eff;background:#21363c;min-height:44px;padding:8px 13px;border-radius:18px;font:600 14px system-ui;cursor:pointer}
+button:last-child{background:#9ce4cb;color:#102328;border-color:transparent}
+button:focus-visible{outline:3px solid #ffcb6e}progress{width:100%;accent-color:#99efce}footer{justify-content:flex-end}
+</style>
+<main><article><header><b>PROTÓTIPO · ANDROID</b><span>DEV16 / 30 FPS / 60 Hz</span></header>
+<section aria-live="polite"><h1 id="title"></h1><progress max="4" value="0"></progress><p id="text"></p></section>
+<footer></footer></article></main>
+<script>
+const phases=['Câmera parada','Gire a câmera devagar, inclusive na vertical','Mova o personagem com a câmera fixa','Combate com HUD'];
+const select=q=>document.querySelector(q);
+let mode='',index=0;
+function page(title,text,actions){
+ select('#title').textContent=title;select('#text').textContent=text;
+ const progress=select('progress');progress.hidden=!mode;progress.value=index;
+ const buttons=Object.entries(actions).map(([name,action])=>{
+   const button=document.createElement('button');button.textContent=name;button.onclick=action;return button;
+ });
+ select('footer').replaceChildren(...buttons);
+}
+function game(){
+ mode='';index=0;
+ page('A · Referência em jogo','Simule 15 segundos na mesma missão, com HUD visível e escala 810p → 1080p. A geração de quadros fica desligada. Esta simulação não executa o jogo nem coleta dados.',{'Temporal DiagKit':menu});
+}
+function menu(){
+ page('Temporal DiagKit','Use uma execução por modo. B mede a coleta de movimento. C acrescenta a reconstrução privada. A imagem apresentada continua a original.',{'Voltar':game,'B · Movimento':()=>start('B'),'C · SGSR2':()=>start('C')});
+}
+function start(choice){mode=choice;step()}
+function step(){
+ page(mode+' · '+(index+1)+'/4 · '+phases[index],'No aparelho, aguarde o próximo aviso automático. Aqui você pode simular a perda de foco ou a conclusão da fase.',{'Interromper':pause,'Simular conclusão':()=>{if(++index===4)finish();else step()}});
+}
+function pause(){
+ const buttons={'Continuar':step};
+ if(index)buttons['Compartilhar parcial']=share;
+ page('Captura interrompida','Simulação de perda de foco antes da próxima solicitação. O modo permanece selecionado.',buttons);
+}
+function finish(){
+ page('Quatro fases solicitadas','Confira o status no ZIP. Mudanças da área ativa podem limitar a cobertura. Guarde o log da mesma execução.',{'Compartilhar ZIP':share});
+}
+function share(){
+ page(mode+' · '+(index<4?'Parcial':'Exportação simulada'),'No Android, escolha um destino privado para o ZIP e guarde também o log. Encerre o jogo e abra a mesma missão para trocar de modo.',{'Simular reinício':game});
+}
+game();
+</script>
+</html>

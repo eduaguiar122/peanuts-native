@@ -1,0 +1,372 @@
+{
+  "coverage_issues": [
+    "motion_1",
+    "motion_4"
+  ],
+  "output": "1920x1080",
+  "phases": {
+    "1": {
+      "agreement": 0.9254134569749187,
+      "bindings": {
+        "bindings": 496,
+        "projection_candidates": 0,
+        "rotated": 432,
+        "second_none": 102,
+        "second_same_vp": 394
+      },
+      "coverage": 0.901761316872428,
+      "cpu_blocked": {
+        "all_pending": 2,
+        "frames": 2
+      },
+      "dense": {
+        "cpu": 2,
+        "ok": 27,
+        "reset": 2
+      },
+      "draws": {
+        "draws": 45571,
+        "duplicate": 22300,
+        "indexed": 40250,
+        "overflow": 0
+      },
+      "flip_y": {
+        "1": 27
+      },
+      "graph_dropped": 656,
+      "halton_candidates": 0,
+      "hud_draws": 1829,
+      "hud_lost": 0,
+      "hud_passes": 421,
+      "last_depth_write_minus_motion_pass": [
+        15,
+        15
+      ],
+      "late": {
+        "ok": 31
+      },
+      "max_replay_error_px": 0.0012254393068317632,
+      "native_calls": 0,
+      "observed_chains": {
+        "no_graph": 29,
+        "observed": 3
+      },
+      "output_passes_per_frame": {
+        "2": 28,
+        "3": 4
+      },
+      "paired": {
+        "alt": {
+          "both_ok": 24574,
+          "chosen_rate": 0.9290439647677012,
+          "control_rate": 0.9290061618719994,
+          "frame_results": {
+            "loss": 1,
+            "tie": 24,
+            "win": 2
+          },
+          "loss": 1,
+          "n": 26453,
+          "win": 2
+        },
+        "still": {
+          "both_ok": 24348,
+          "chosen_rate": 0.9302849721139889,
+          "control_rate": 0.9301321720528688,
+          "frame_results": {
+            "loss": 1,
+            "tie": 21,
+            "win": 5
+          },
+          "loss": 1,
+          "n": 26178,
+          "win": 5
+        }
+      },
+      "poses": 32,
+      "samples": {
+        "agree": 25348,
+        "edge": 2984,
+        "mismatch": 2043,
+        "outside": 0,
+        "undefined": 0
+      },
+      "witness_errors": 0,
+      "witnesses": {
+        "agree": 998,
+        "dilated": 89,
+        "edge": 142,
+        "mismatch": 75,
+        "points": 1215
+      }
+    },
+    "2": {
+      "agreement": 0.8868746904408122,
+      "bindings": {
+        "bindings": 669,
+        "projection_candidates": 0,
+        "rotated": 603,
+        "second_none": 170,
+        "second_same_vp": 499
+      },
+      "coverage": 0.8683870967741936,
+      "cpu_blocked": {},
+      "dense": {
+        "ok": 31
+      },
+      "draws": {
+        "draws": 38098,
+        "duplicate": 15266,
+        "indexed": 32584,
+        "overflow": 30
+      },
+      "flip_y": {
+        "1": 31
+      },
+      "graph_dropped": 670,
+      "halton_candidates": 0,
+      "hud_draws": 1792,
+      "hud_lost": 0,
+      "hud_passes": 431,
+      "last_depth_write_minus_motion_pass": [
+        17,
+        20
+      ],
+      "late": {
+        "ok": 31
+      },
+      "max_replay_error_px": 0.000979861122120571,
+      "native_calls": 0,
+      "observed_chains": {
+        "no_graph": 29,
+        "observed": 3
+      },
+      "output_passes_per_frame": {
+        "2": 17,
+        "3": 15
+      },
+      "paired": {
+        "alt": {
+          "both_ok": 24612,
+          "chosen_rate": 0.8938559030169445,
+          "control_rate": 0.8545598567295771,
+          "frame_results": {
+            "win": 31
+          },
+          "loss": 201,
+          "n": 29036,
+          "win": 1342
+        },
+        "still": {
+          "both_ok": 25061,
+          "chosen_rate": 0.8944576487203334,
+          "control_rate": 0.8720677896042162,
+          "frame_results": {
+            "loss": 1,
+            "tie": 3,
+            "win": 27
+          },
+          "loss": 256,
+          "n": 29031,
+          "win": 906
+        }
+      },
+      "poses": 32,
+      "samples": {
+        "agree": 26859,
+        "edge": 4586,
+        "mismatch": 3426,
+        "outside": 4,
+        "undefined": 0
+      },
+      "witness_errors": 0,
+      "witnesses": {
+        "agree": 1041,
+        "dilated": 129,
+        "edge": 206,
+        "mismatch": 148,
+        "points": 1395
+      }
+    },
+    "3": {
+      "agreement": 0.9287268240413027,
+      "bindings": {
+        "bindings": 586,
+        "projection_candidates": 0,
+        "rotated": 517,
+        "second_none": 101,
+        "second_same_vp": 485
+      },
+      "coverage": 0.883068100358423,
+      "cpu_blocked": {},
+      "dense": {
+        "ok": 31
+      },
+      "draws": {
+        "draws": 53801,
+        "duplicate": 29681,
+        "indexed": 46865,
+        "overflow": 0
+      },
+      "flip_y": {
+        "1": 31
+      },
+      "graph_dropped": 734,
+      "halton_candidates": 0,
+      "hud_draws": 1793,
+      "hud_lost": 0,
+      "hud_passes": 428,
+      "last_depth_write_minus_motion_pass": [
+        14,
+        14
+      ],
+      "late": {
+        "ok": 31
+      },
+      "max_replay_error_px": 0.0007947122734893445,
+      "native_calls": 0,
+      "observed_chains": {
+        "no_graph": 29,
+        "observed": 3
+      },
+      "output_passes_per_frame": {
+        "2": 24,
+        "3": 8
+      },
+      "paired": {
+        "alt": {
+          "both_ok": 26033,
+          "chosen_rate": 0.9358090906004956,
+          "control_rate": 0.890254251671815,
+          "frame_results": {
+            "win": 31
+          },
+          "loss": 193,
+          "n": 29459,
+          "win": 1535
+        },
+        "still": {
+          "both_ok": 23746,
+          "chosen_rate": 0.9360774818401937,
+          "control_rate": 0.838706329989623,
+          "frame_results": {
+            "win": 31
+          },
+          "loss": 501,
+          "n": 28910,
+          "win": 3316
+        }
+      },
+      "poses": 32,
+      "samples": {
+        "agree": 28602,
+        "edge": 3776,
+        "mismatch": 2195,
+        "outside": 295,
+        "undefined": 7
+      },
+      "witness_errors": 0,
+      "witnesses": {
+        "agree": 1133,
+        "dilated": 156,
+        "edge": 173,
+        "mismatch": 85,
+        "not_comparable": 4,
+        "points": 1395
+      }
+    },
+    "4": {
+      "agreement": 0.7801237990354308,
+      "bindings": {
+        "bindings": 640,
+        "projection_candidates": 0,
+        "rotated": 573,
+        "second_none": 136,
+        "second_same_vp": 504
+      },
+      "coverage": 0.8669300411522634,
+      "cpu_blocked": {
+        "all_pending": 2,
+        "frames": 2
+      },
+      "dense": {
+        "cpu": 2,
+        "ok": 27,
+        "reset": 2
+      },
+      "draws": {
+        "draws": 50355,
+        "duplicate": 23374,
+        "indexed": 41348,
+        "overflow": 54
+      },
+      "flip_y": {
+        "1": 27
+      },
+      "graph_dropped": 464,
+      "halton_candidates": 0,
+      "hud_draws": 2280,
+      "hud_lost": 0,
+      "hud_passes": 420,
+      "last_depth_write_minus_motion_pass": [
+        14,
+        16
+      ],
+      "late": {
+        "ok": 31
+      },
+      "max_replay_error_px": 0.001251416067296822,
+      "native_calls": 0,
+      "observed_chains": {
+        "no_graph": 29,
+        "observed": 3
+      },
+      "output_passes_per_frame": {
+        "2": 31,
+        "3": 1
+      },
+      "paired": {
+        "alt": {
+          "both_ok": 15292,
+          "chosen_rate": 0.7868186851494894,
+          "control_rate": 0.643891235697002,
+          "frame_results": {
+            "win": 27
+          },
+          "loss": 408,
+          "n": 24383,
+          "win": 3893
+        },
+        "still": {
+          "both_ok": 16625,
+          "chosen_rate": 0.7872625426205553,
+          "control_rate": 0.6953645072251989,
+          "frame_results": {
+            "win": 27
+          },
+          "loss": 506,
+          "n": 24636,
+          "win": 2770
+        }
+      },
+      "poses": 32,
+      "samples": {
+        "agree": 20543,
+        "edge": 4034,
+        "mismatch": 5790,
+        "outside": 0,
+        "undefined": 8
+      },
+      "witness_errors": 0,
+      "witnesses": {
+        "agree": 819,
+        "dilated": 144,
+        "edge": 165,
+        "mismatch": 231,
+        "points": 1215
+      }
+    }
+  },
+  "records": 11115,
+  "schema": 6
+}

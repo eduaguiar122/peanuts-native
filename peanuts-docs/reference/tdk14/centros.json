@@ -1,0 +1,33 @@
+{
+  "1": {
+    "pairs": 31,
+    "centers": 1395,
+    "with_two_common_gpu_sources": 31,
+    "pairs_without_dense": 6,
+    "centers_without_dense": 270,
+    "max_mean_residual_px": 0.00030625971933622207
+  },
+  "2": {
+    "pairs": 31,
+    "centers": 1365,
+    "with_two_common_gpu_sources": 31,
+    "max_mean_residual_px": 0.000463173837862758
+  },
+  "3": {
+    "pairs": 31,
+    "centers": 837,
+    "with_two_common_gpu_sources": 31,
+    "pairs_without_dense": 31,
+    "centers_without_dense": 837,
+    "max_mean_residual_px": 0.0012467641938792159
+  },
+  "4": {
+    "pairs": 30,
+    "centers": 1297,
+    "with_two_common_gpu_sources": 30,
+    "pairs_without_dense": 30,
+    "centers_without_dense": 1297,
+    "excluded": 1,
+    "max_mean_residual_px": 0.00019432941730909614
+  }
+}

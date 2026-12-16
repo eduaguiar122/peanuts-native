@@ -1,0 +1,29 @@
+#version 450
+// Offline NVN producer for the fork's GSR2 Convert. Unjittered clip matrices,
+// top-left origin, reverse depth, previous - current in active render pixels.
+// B is validity for the laboratory only. Dynamic geometry needs a separate vector.
+layout(local_size_x=8,local_size_y=8) in;
+layout(set=0,binding=0) uniform sampler2D depthImage;
+layout(set=0,binding=4,rgba16f) uniform writeonly image2D velocity;
+layout(push_constant) uniform Camera {
+    vec4 row[4];
+    ivec2 size;
+    vec2 rasterJitter;
+} pc;
+void main() {
+    ivec2 q=ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(q,pc.size))) return;
+    float z=0;
+    for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++)
+        z=max(z,texelFetch(depthImage,clamp(q+ivec2(x,y),ivec2(0),pc.size-1),0).x);
+    vec2 uv=(vec2(q)+0.5-pc.rasterJitter)/vec2(pc.size);
+    vec4 v=vec4(2.0*uv-1.0,z,1);
+    vec4 p=vec4(dot(pc.row[0],v),dot(pc.row[1],v),dot(pc.row[2],v),dot(pc.row[3],v));
+    vec4 result=vec4(0);
+    if (z>0 && z<=1 && p.w>1e-6 && p.z>0 && p.z<=p.w) {
+        vec2 oldUV=p.xy/p.w*0.5+0.5;
+        if (all(greaterThanEqual(oldUV,vec2(0))) && all(lessThan(oldUV,vec2(1))))
+            result=vec4((oldUV-uv)*vec2(pc.size),1,0);
+    }
+    imageStore(velocity,q,result);
+}

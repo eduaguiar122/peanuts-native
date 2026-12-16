@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Temporal DiagKit · Fluxo de captura</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080f18;color:#f5f9fa;font:16px/1.45 system-ui,sans-serif}main{isolation:isolate;position:relative;overflow:hidden;height:100dvh;min-height:310px;display:flex;justify-content:flex-end;align-items:center;background:#16313f}
+svg#world{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+button{border:none;font:inherit;color:inherit;background:#243443;border-radius:14px;min-height:46px;font-weight:650;padding:11px 17px;cursor:pointer}button:hover{filter:brightness(1.16)}button:focus-visible{outline:3px solid #ffca7a;outline-offset:2px}button.big{background:#98f4dc;color:#0d3031}button.link{background:transparent;color:#a1ebdd}button.close{border-radius:50%;padding:0;width:46px;min-width:46px;font-size:24px}
+.badge,#menu{position:absolute;top:5%;left:4%;color:#fff;background:#111f2ada;box-shadow:0 4px 20px #0003}.badge{font-size:11px;letter-spacing:1.5px;padding:9px 14px;border-radius:20px;font-weight:700;pointer-events:none}#menu{right:4%;left:auto;font-size:19px;letter-spacing:2px}
+#panel{width:min(460px,95%);padding:clamp(18px,3vw,36px);background:#101c29f7;border:1px solid #ffffff22;box-shadow:0 24px 65px #08182773;border-radius:26px;margin:0 5%;max-height:92%;overflow:auto;scrollbar-width:thin;backdrop-filter:blur(16px)}
+#panel[hidden],button[hidden]{display:none}#panel[data-state=run]{align-self:flex-end;margin:0 auto 4%;width:min(660px,94%);padding:18px 24px}
+#panel[data-state=share]{align-self:flex-end;margin:0 auto;border-radius:26px 26px 0 0;background:#202d3b}
+small{color:#a0efd9;font-size:12px;letter-spacing:1.8px;font-weight:750}h1{font-size:clamp(22px,3.1vw,31px);margin:2px 0 8px;line-height:1.12;letter-spacing:-.7px}p{color:#c0d0db;margin:8px 0 15px;font-size:.95rem}
+.flex{display:flex;gap:12px;justify-content:space-between;align-items:center}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.actions button{flex:auto}.tile{margin-top:10px;width:100%;text-align:left;padding:18px;background:#213649;border:1px solid #9ce8db45;display:flex;gap:12px;align-items:center}.tile b{font-size:23px;color:#9ef1d8}.tile span{flex:1}.tile em{display:block;font-weight:450;font-size:14px;color:#c0d0db;font-style:normal}.steps{display:flex;gap:5px;margin:10px 0}.steps i{height:5px;background:#435166;border-radius:8px;flex:1}.steps .done{background:#92f6da}.steps .current{background:#ffc278}.note{padding:12px 14px;border-radius:14px;background:#233544;color:#d6e5ed;font-size:14px}.warn{color:#ffc278}
+#hud{position:absolute;bottom:6%;left:4%;font:bold 23px serif;color:#ffc08f;text-shadow:0 2px 5px #242732;z-index:-1}#hud div{height:5px;box-shadow:0 2px #173638;background:#b4f9dc;width:148px;border-radius:7px}
+@media(max-height:520px){#panel{padding:15px 22px;width:min(490px,78%);margin:0 3%}h1{font-size:22px}p,.note{font-size:14px;margin:5px 0 8px}.actions{margin-top:8px}button{padding:8px 13px;min-height:44px}.note{padding:7px 11px}.steps{margin:6px 0}.tile{padding:12px}#hud{font-size:18px}.badge{font-size:10px}#panel[data-state=run]{margin-bottom:2%}}
+@media(max-width:520px){main{justify-content:center}.badge{top:3%}#menu{top:3%}#panel{max-height:75%;margin:0 4%}#panel[data-state=run]{padding:19px}#hud{bottom:4%}}
+</style>
+<main>
+<svg id="world" viewBox="0 0 1200 560" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#355f82"/><stop offset=".39" stop-color="#eba391"/><stop offset=".62" stop-color="#fed598"/><stop offset="1" stop-color="#44697f"/></linearGradient>
+<radialGradient id="sun"><stop stop-color="#fff7c3"/><stop offset=".22" stop-color="#ffe8ac" stop-opacity=".72"/><stop offset="1" stop-color="#fac994" stop-opacity="0"/></radialGradient>
+<linearGradient id="sea" x2="0" y2="1"><stop stop-color="#cd9990"/><stop offset="1" stop-color="#295771"/></linearGradient>
+<path id="tree" d="M0 0L-10 0L-3-4L-14-3L-4-16L-10-14L-3-27L-8-23L0-46L8-23L4-25L11-13L5-15L14-3L4-4L10 0Z"/>
+<g id="group"><use href="#tree" transform="translate(15 0) scale(.8)"/><use href="#tree" transform="translate(33 0) scale(1.4)"/><use href="#tree" x="52"/><use href="#tree" x="74" transform="scale(.89)"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h1200v560H0z"/><circle cx="386" cy="209" r="238" fill="url(#sun)"/><circle cx="386" cy="209" r="61" fill="#fff2c2"/>
+<g fill="#ffe1ba" opacity=".57"><path d="M0 139L123 133L175 126L266 138L105 141ZM318 190L428 181L455 174L543 184L558 189ZM487 115L646 100L819 113Z"/></g>
+<path fill="#89758a" d="M0 246L95 192L170 236L260 215L379 282L565 163L602 191L642 160L760 263L895 134L1011 225L1200 182V380H0Z"/>
+<path fill="#ffc197" opacity=".7" d="M480 218L565 163L597 187L553 178L557 195L532 193ZM571 218L642 160L673 187L639 174L628 197L618 186Z"/>
+<path fill="#545c76" d="M0 153L132 260L186 242L313 309L452 268L486 283L634 230L712 266L829 166L890 210L1017 118L1200 224V366H0Z"/>
+<path fill="url(#sea)" d="M0 320H1200V560H0Z"/><path fill="#fed296" opacity=".82" d="M356 321H422L388 326L445 329L345 331L372 337L312 340L390 342L456 350L323 352L369 357L421 360L380 364L312 368L466 375L404 380L266 386L449 378L333 370L406 367L456 358L416 354L471 350L411 340L465 333L399 326Z"/>
+<path fill="#334e65" d="M0 252L94 270L203 249L264 296L331 321L0 344ZM486 315L615 254L803 249L1025 160L1200 220V355L678 330Z"/>
+<g fill="#293f54"><path d="M191 263L199 165H225L236 263M187 171H236L213 131Z"/><path fill="#fff5b4" d="M199 155H226V166H199Z"/><use href="#group" transform="translate(81 270)"/><use href="#group" transform="translate(220 280) scale(.7)"/><use href="#group" transform="translate(547 300) scale(.6)"/></g>
+<path fill="#1e4050" d="M0 319L164 344L301 433L456 401L566 372L602 308L742 291L883 220L1200 114V560H0Z"/>
+<g fill="#122e3c"><use href="#group" transform="translate(-16 365) scale(3.7)"/><use href="#group" transform="translate(468 396) scale(2)"/><use href="#group" transform="translate(606 349) scale(3.2)"/><use href="#group" transform="translate(861 304) scale(5)"/></g>
+<path fill="#102932" d="M0 365Q180 323 369 435L589 368L947 265L1200 299V560H0Z"/><path fill="#9c736c" d="M445 403Q235 446 456 470L641 560H286L331 517Q115 462 445 403Z"/><path fill="#dea07a" d="M445 403Q180 460 430 478L572 560H352L386 516Q111 468 445 403Z"/>
+<g stroke="#433955" fill="none" stroke-width="2.6"><path d="M240 99q9-4 16 3q6-10 14-9m26 13q8-3 13 1q5-9 11-8m-71 25q6-4 13 2q4-8 10-8"/></g>
+</svg>
+<div id="hud" aria-hidden="true">◆ ◆ ◆ ◆ ◆<div></div></div>
+<div class="badge">SIMULAÇÃO · ANDROID</div>
+<button id="menu" aria-label="Abrir painel do jogo">Ⅱ</button>
+<section id="panel" aria-live="polite" aria-label="Diagnóstico temporal"></section>
+</main>
+<script>
+const panel=document.querySelector('#panel'), menu=document.querySelector('#menu');
+const steps=['Câmera parada','Rotação lenta','Personagem em movimento','Combate com HUD'];
+const hints=['Mantenha o cenário e o HUD visíveis.','Mova a câmera suavemente nos dois eixos.','Ande sem tocar no controle da câmera.','Ataque com texto e efeitos visíveis.'];
+let sent=0, partial=false, state='home';
+function btn(label,act,cls=''){return '<button class="'+cls+'" data-action="'+act+'">'+label+'</button>'}
+function show(next){
+ state=next;
+ menu.hidden=state!=='game'; panel.hidden=state==='game'; panel.dataset.state=state;
+ if(panel.hidden){menu.focus();return}
+ let tag='TEMPORAL DIAGKIT', title='',body='',actions='',close='game';
+ if(state==='home'){
+  tag='PEANUTS NATIVE'; title='Painel do jogo';
+  body='<p>1080p · 30 FPS · SGSR1</p><button class="tile" data-action="setup"><b>◩</b><span>Temporal DiagKit<em>Cor, profundidade e HUD</em></span>›</button>';
+  actions=btn('Voltar ao jogo','game','link');
+ }else if(state==='setup'){
+  title='Preparar captura';close='home';
+  body='<p>Use o pack atual e mantenha a escala anterior. Desative a geração de quadros. Reserve cerca de 30 segundos.</p><div class="note">Quatro avisos durante a partida. O ZIP contém dados técnicos e amostras esparsas. Sem imagens completas ou saves.</div>';
+  actions=btn('Voltar','home','link')+btn('Iniciar','run','big');
+ }else if(state==='run'){
+  tag='FASE '+(sent+1)+' DE 4';title=steps[sent];close='pause';
+  body='<div class="steps">'+steps.map((_,i)=>'<i class="'+(i<sent?'done':i===sent?'current':'')+'"></i>').join('')+'</div><p>'+hints[sent]+'</p>';
+  actions=btn('Simular perda de foco','pause','link')+btn(sent===3?'Concluir simulação':'Avançar fase','advance','big');
+ }else if(state==='pause'){
+  title='Captura interrompida';body='<p>'+sent+' de 4 fases solicitadas. A próxima é '+steps[sent].toLowerCase()+'.</p>';
+  actions=btn('Voltar ao jogo','game','link')+(sent?btn('Exportar parcial','incomplete'):'')+btn('Continuar','run','big');
+ }else if(state==='result'){
+  title=partial?'Captura parcial':'Sequência enviada';
+  body='<p>'+sent+' de 4 fases solicitadas. A análise do ZIP confirma quais quadros chegaram.</p><div class="note">Amostras de cor e profundidade<br>Dados de movimento e composição</div>';
+  actions=btn('Voltar ao jogo','game','link')+btn('Compartilhar ZIP','share','big');
+ }else if(state==='share'){
+  tag='ANDROID · SIMULAÇÃO';title='Compartilhar arquivo';
+  body='<p>TDK-simulacao.zip</p><div class="note">O envio está desativado neste protótipo.</div>';
+  actions=btn('Cancelar','result','link')+btn('Simular envio','sent','big');close='result';
+ }else if(state==='sent'){
+  title='Simulação concluída';body='<p>Nenhum arquivo foi enviado.</p>';
+  actions=btn('Voltar ao jogo','game','link')+btn('Reiniciar simulação','reset','big');
+ }
+ panel.innerHTML='<div class="flex"><small>'+tag+'</small>'+btn('×',close,'close')+'</div><h1 tabindex="-1">'+title+'</h1>'+body+'<div class="actions">'+actions+'</div>';
+ panel.querySelector('.close').setAttribute('aria-label','Fechar');panel.querySelector('h1').focus({preventScroll:true});panel.scrollTop=0
+}
+function act(a){
+ if(a==='reset'){sent=0;partial=false;a='home'}
+ if(a==='advance'){sent++;partial=false;a=sent===4?'result':'run'}
+ if(a==='incomplete'){partial=true;a='result'}
+ if(a==='setup'&&sent)a=sent===4?'result':'pause';
+ show(a)
+}
+panel.onclick=e=>{const b=e.target.closest('button');if(b)act(b.dataset.action)};
+menu.onclick=()=>show('home');
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state!=='game')panel.querySelector('.close').click()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='run')show('pause')});
+show('home');
+</script></html>
