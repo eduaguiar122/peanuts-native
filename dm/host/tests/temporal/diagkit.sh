@@ -33,14 +33,22 @@ JAVA
 if [ -n "${TD_WITNESS_LOG:-}" ]; then
     grep 'tdk: witness ' "$TD_WITNESS_LOG" | head -5 >> "$t/replay.log"
 fi
+# Intact records whose camera never reaches consensus in phase 1 (a portrait
+# shadow pass chosen as the scene): a coverage gap, not a damaged archive.
+sed '/tdk: pose .* phase=1 /s/ consensus=1 / consensus=0 /' "$t/replay.log" > "$t/noconsensus.log"
 javac -d "$t" "$java/TemporalArchive.java" "$t/TestArchive.java"
 java -cp "$t" dev.nxnative.android.TestArchive "$t/replay.log" "$t/testkit.zip"
+java -cp "$t" dev.nxnative.android.TestArchive "$t/noconsensus.log" "$t/noconsensus.zip"
 java -cp "$t" dev.nxnative.android.TestArchive "$t/deferred.log" "$t/deferred.zip"
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=peanuts/scripts python3 - "$t" <<'PY'
 import sys,zipfile,os
 from pathlib import Path
 from temporal_diagkit import analyze, analyze_phase,load
+from tdk_audit import audit
 s=Path(sys.argv[1])
+gap=audit(s/"noconsensus.zip",s/"noconsensus.log","1920x1080")
+assert {i:p["consensus_poses"] for i,p in gap["phases"].items()}=={1:0,2:64,3:64,4:63}
+assert "consensus_1" in gap["coverage_issues"] and "consensus_2" not in gap["coverage_issues"]
 deferred=analyze(s/"deferred.zip")["phases"]
 assert deferred==analyze(s/"deferred.log")["phases"]
 assert [r["camera_motion"]["verified_pairs"] for r in deferred.values()]==[63,63,62,61]

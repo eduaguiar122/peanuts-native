@@ -493,9 +493,14 @@ def audit(archive, log, output):
     for i, phase in report["phases"].items():
         steps = sorted(int(r["step"]) for k,r in groups[i] if k=="frame")
         if (steps!=list(range(slots+1)) or phase["duplicate_keys"] or phase["missing_frames"]
-                or phase["recorded_without_callback"] or phase["poses"]!=slots):
+                or phase["recorded_without_callback"]):
             raise ValueError(f"Incomplete frame records in phase {i}")
         phases[i] = summarize(phase,groups[i],output,meta["temporal_schema"])
+        phases[i]["consensus_poses"] = phase["poses"]
+        if phase["poses"]!=slots:
+            # Intact records whose camera never reached consensus: a coverage
+            # gap of this phase, not a damaged archive. Report the other phases.
+            report["coverage_issues"].append(f"consensus_{i}")
         if test_mode:
             phases[i]["gpu_write_uploads"]=upload_intervals(groups[i], test_mode)
         if meta["metadata"].get("sgsr_output")=="private" or any(k=="sgsr" for k,_ in groups[i]):
