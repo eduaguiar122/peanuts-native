@@ -339,7 +339,7 @@ def summarize(phase, events, output, schema=6):
     return result
 
 
-def sgsr_summary(events, witnesses):
+def sgsr_summary(events, witnesses, *, unordered_clock=False):
     """Validate only the diagnostic output. Replay intervals are not display timestamps."""
     import math
     frames = defaultdict(lambda: defaultdict(list))
@@ -353,6 +353,9 @@ def sgsr_summary(events, witnesses):
                     p95=values[math.ceil(.95*len(values))-1], maximum=values[-1])
     intervals, samples, gates = [], defaultdict(list), Counter()
     deltas, peaks, clips = [], [], []
+    raw = Counter()
+    timing = Counter()
+    broken_history, depth_drop = [], []
     previous_ns = previous_id = None
     last = None
     counts = Counter()
@@ -363,12 +366,18 @@ def sgsr_summary(events, witnesses):
             if previous_id == f-1 and ns > previous_ns:
                 intervals.append((ns-previous_ns)/1e6)
             previous_ns, previous_id = ns, f
+        if (len(data["pose"])==1 and data["pose"][0].get("zpoints")=="0"
+                and len(data["depth_span"])==1 and data["depth_span"][0].get("gone")=="3645"):
+            # All 45 patches of 9x9 samples disappeared. This could also be
+            # a real clear. Distinguish the anomaly from a failed transfer.
+            depth_drop.append(f)
         if not data["motion"] and not data["sgsr"]:
             continue
         if len(data["motion"]) != 1 or len(data["sgsr"]) != 1:
             gates["unpaired"] += 1
             continue
         r = data["sgsr"][0]
+        raw[r["gate"]] += 1
         if r["gate"] != "ok":
             gates[r["gate"]] += 1
             continue
@@ -398,12 +407,24 @@ def sgsr_summary(events, witnesses):
         dy, peak, clip = (float(r[k]) for k in ("delta_y","peak_y","clip"))
         times = [float(r[k+"_us"])/1000 for k in ("convert","activate","upscale")]
         source = int(r["src"]), int(r["gen"])
+        if unordered_clock:
+            timing["unordered" if timed else "unavailable"] += 1
+            # Flag implausible or unresolved durations. Never infer actual
+            # GPU cost from this dev15 stream.
+            if timed and (min(times)<=0 or sum(times)>1000):
+                timing["suspect"] += 1
         if (n!=144 or bad or min(reject,used)<0 or reject+used>n or reset not in (0,1)
                 or timed not in (0,1) or min(source)<=0 or not 0<=float(r["luma"])<=1
                 or not 0<=dy<=peak or not math.isfinite(peak) or not 0<=clip<=1 or (reset and peak)
                 or not 0<=weight<=used/n+1e-6 or bool(weight)!=bool(used)
                 or not all(math.isfinite(t) and t>=0 for t in times) or (not timed and any(times))
-                or (used and reset) or (not reset and last!=(f-1, source))):
+                or (used and reset)):
+            gates["inconsistent"] += 1
+            continue
+        if not reset and last!=(f-1, source):
+            # Subsequent outputs may still depend on an unverified predecessor.
+            # Preserve the existing strict gate, but identify the actual gap.
+            broken_history.append(f)
             gates["inconsistent"] += 1
             continue
         last = f, source
@@ -413,10 +434,13 @@ def sgsr_summary(events, witnesses):
         deltas.append(dy)
         peaks.append(peak)
         clips.append(clip)
-        if timed:
+        if timed and not unordered_clock:
             for k,t in zip(("convert","activate","upscale","total"),times+[sum(times)]):
                 samples[k].append(t)
-    return dict(gates=gates, counts=counts, mean_history=weights/counts["points"] if counts["points"] else None,
+    return dict(gates=gates, device_gates=raw, history_without_verified_previous=broken_history,
+                all_late_depth_missing=depth_drop,
+                clock_status="unordered_dev15" if unordered_clock else "reported",
+                clock_diagnostics=timing, counts=counts, mean_history=weights/counts["points"] if counts["points"] else None,
                 delta_y=stats(deltas), peak_y=stats(peaks), clip=stats(clips),
                 gpu_ms={k:stats(v) for k,v in samples.items()}, replay_interval_ms=stats(intervals),
                 panel_target_hz=60, base_target_fps=30, base_budget_ms=1000/30, private_output=True)
@@ -443,9 +467,14 @@ def audit(archive, log, output):
             raise ValueError(f"Incomplete frame records in phase {i}")
         phases[i] = summarize(phase,groups[i],output,meta["temporal_schema"])
         if meta["metadata"].get("sgsr_output")=="private" or any(k=="sgsr" for k,_ in groups[i]):
-            sg = sgsr_summary(groups[i], phase["camera_motion"]["witnesses"])
+            # The original dev15 read the timestamp entry points directly while
+            # recording compute commands through the optional threaded encoder.
+            # A ZIP alone cannot establish whether the encoder was disabled.
+            metadata=meta["metadata"]
+            legacy=metadata.get("commit","").startswith("060878e7") or metadata.get("app")=="0.2.1-dev15"
+            sg = sgsr_summary(groups[i], phase["camera_motion"]["witnesses"], unordered_clock=legacy)
             phases[i]["sgsr"] = sg
-            if (sum(sg["gates"].values())!=63 or not sg["counts"]["accumulated_frames"]
+            if (sg["all_late_depth_missing"] or sum(sg["gates"].values())!=63 or not sg["counts"]["accumulated_frames"]
                     or set(sg["gates"])-{"ok","view","viewport"}):
                 report["coverage_issues"].append(f"sgsr_{i}")
         if slots==64:

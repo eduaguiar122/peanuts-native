@@ -27,6 +27,12 @@ def fixture():
 
 
 class TestAudit(unittest.TestCase):
+    def test_sgsr_depth_drop(self):
+        rows=[("pose",dict(f="21",zpoints="0")),("depth_span",dict(f="21",gone="3645"))]
+        self.assertEqual(audit.sgsr_summary(rows,set())["all_late_depth_missing"],[21])
+        rows[1][1]["gone"]="3644"
+        self.assertEqual(audit.sgsr_summary(rows,set())["all_late_depth_missing"],[])
+
     def test_sgsr(self):
         events=[]
         for f in (3,4):
@@ -42,6 +48,13 @@ class TestAudit(unittest.TestCase):
         self.assertEqual(check()["gates"],{"ok":2})
         self.assertEqual(check()["gpu_ms"]["total"]["p95"],2)
         self.assertEqual(check()["counts"]["accumulated_frames"],1)
+        broken = audit.sgsr_summary(events[:-1]+[("sgsr",dict(events[-1][1],activate_us="13254047122244.180",upscale_us="0"))],
+                                    {3,4}, unordered_clock=True)
+        self.assertEqual(broken["gpu_ms"],{})
+        self.assertEqual(broken["clock_diagnostics"],{"unordered":2,"suspect":1})
+        self.assertEqual(broken["device_gates"],{"ok":2})
+        self.assertEqual(broken["gates"],{"ok":2})
+        self.assertEqual(check(events[4:])["history_without_verified_previous"],[4])
         self.assertEqual(check(events+[events[-1]])["gates"]["unpaired"],1)
         self.assertEqual(check(events[4:])["gates"]["inconsistent"],1)
         for k,v in (("history","nan"),("used",115),("reset",1),("timed",0),("gen",15),("grid",143)):
