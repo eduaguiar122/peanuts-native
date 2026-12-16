@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="pt-BR" xml:lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Temporal DiagKit dev17 · parecer</title>
+  <style>
+    html {
+      color: #1a1a1a;
+      background-color: #fdfdfd;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    @media print {
+      html {
+        background-color: white;
+      }
+      body {
+        background-color: transparent;
+        color: black;
+        font-size: 12pt;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a {
+      color: #1a1a1a;
+    }
+    a:visited {
+      color: #1a1a1a;
+    }
+    img {
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid #e6e6e6;
+      color: #606060;
+    }
+    code {
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      background-color: #1a1a1a;
+      border: none;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid #1a1a1a;
+      border-bottom: 1px solid #1a1a1a;
+    }
+    th {
+      border-top: 1px solid #1a1a1a;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+    /* CSS for syntax highlighting */
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+  </style>
+  <style>
+  body{font:17px/1.55 system-ui,sans-serif;color:#182942;background:#f0f4f7;margin:0}
+  main{max-width:960px;margin:auto;padding:clamp(14px,4vw,60px);background:white}
+  h1{font-size:clamp(29px,4vw,46px);letter-spacing:-.03em;line-height:1.14;margin:.2em 0 .6em}
+  h2{margin-top:2em;border-top:3px solid #0c776b;padding-top:16px;line-height:1.18;font-size:1.43em}h3{font-size:1.12em}
+  a{color:#06685b;text-decoration-thickness:1px;text-underline-offset:3px}li{margin:.9em 0}ul,ol{padding-left:1.35em}
+  table{border-collapse:collapse;font-size:.87em;display:block;overflow-x:auto;width:100%!important;font-variant-numeric:tabular-nums}
+  td,th{white-space:nowrap;padding:9px;border-bottom:1px solid #cad8dc}th{color:white;background:#173758}tr:nth-child(even){background:#edf5f5}
+  code{overflow-wrap:anywhere}main>p:first-of-type{color:#08655c}
+  @media print{body{font-size:10pt}main{padding:0}table{font-size:8pt}td,th{padding:5px}th{color:black}h2,h3{break-after:avoid}li,table{break-inside:avoid}}
+  </style>
+</head>
+<body><main>
+<h1 id="temporal-diagkit-dev17--revisão-independente-e-parecer">Temporal
+DiagKit dev17 · revisão independente e parecer</h1>
+<p><a href="TDK-dev17-Android.html">Simulador do fluxo dev17</a> · <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/review/temporal-diagkit-dev17/peanuts-docs/reference/tdk17/depthclip_model.py">Modelo
+do recorte por profundidade</a> · <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/review/temporal-diagkit-dev17/peanuts-docs/reference/tdk16/README.md">dev16</a>
+· <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/review/temporal-diagkit-dev17/peanuts-docs/reference/tdk16/Auditoria.md">Auditoria
+dev14/dev15</a></p>
+<p><strong>HEAD revisado:</strong>
+<code>935d64cc2b0e852cf36e99dc0c7224fd4bdac040</code>
+(<code>review/temporal-diagkit-dev16</code>). Base de comparação
+<code>79f7e2828b7455277c8469ca8262ec6eabe383aa</code>. APK dev16 gerado
+de <code>22682a7ab20ea20212bd6bb1f5fdce05235a16c2</code>, com o auditor
+alterado depois. As correções estão em
+<code>review/temporal-diagkit-dev17</code>, em sete commits pequenos
+sobre o HEAD revisado.</p>
+<p><strong>Evidências usadas.</strong> Foram quatro pares ZIP + log
+privados, todos em Galaxy S24 Ultra com Turnip T31v2: dev14 (053624),
+dev15 (072745), dev16 B (093411) e dev16 C (093740). Este documento traz
+só agregados. Os logs, os ZIPs e os endereços continuam fora do
+repositório.</p>
+<h2 id="parecer-em-uma-linha">Parecer em uma linha</h2>
+<p><strong>Revisar antes de D/E. Prosseguir com B/C instrumentados
+depois de validar a dev17 no aparelho.</strong> O kit mede o que
+promete, e as falhas encontradas são locais e já têm correção testada.
+Mesmo assim, os dados atuais não sustentam uma decisão de substituição:
+falta um par B/C em condição térmica equivalente, o combate não teve
+nenhuma execução SGSR2 e o teste de profundidade do Activate rejeita
+geometria estática quando a câmera se desloca (modelo numérico, seção
+3.5).</p>
+<h2 id="1--especificação-verificável">1 · Especificação verificável</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Item</th>
+<th style="text-align: left;">Valor fixado pelo proprietário</th>
+<th style="text-align: left;">Como verificar</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Aparelho</td>
+<td style="text-align: left;">Galaxy S24 Ultra, Adreno 750, Turnip
+T31v2</td>
+<td style="text-align: left;">Linhas de dispositivo e driver no log</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Jogo</td>
+<td style="text-align: left;">Age of Calamity 1.3.0,
+<code>01002B00111A2000</code>, build <code>C3CF52BF2B05D731</code></td>
+<td style="text-align: left;">Build ID no log; deve constar em
+<code>game.tsv</code> como build do pack</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Pack</td>
+<td style="text-align: left;">Reusar o pack já construído, sem root</td>
+<td style="text-align: left;">Instalação como atualização com a mesma
+assinatura (ver Entrega)</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Saída</td>
+<td style="text-align: left;">1920×1080 a 30 quadros reais/s, painel 60
+Hz, teto 33,33 ms</td>
+<td style="text-align: left;"><code>hz</code> e intervalos de
+apresentação por janela de 5 s (<code>janelas.py</code>)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Prioridades</td>
+<td style="text-align: left;">Estabilidade e HUD nítido; geração de
+quadros desligada</td>
+<td style="text-align: left;"><code>hud_lost=0</code>; nenhuma linha de
+geração de quadros</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Modos</td>
+<td style="text-align: left;">A só jogo · B movimento · C B + SGSR2
+privado · D/E substituição futura (2 passes de fragmento / 3 de
+compute)</td>
+<td style="text-align: left;"><code>test_mode</code> no ZIP;
+<code>DM_VK_TDK</code> 1–4 = C, 11–14 = B</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Critérios de aceitação propostos (H1, a confirmar pelo
+proprietário).</strong></p>
+<ul>
+<li><strong>A:</strong> 15 s ou mais no mesmo trecho da missão com HUD.
+Por janela de 5 s: fps ≥ 29,5, intervalo de replay p95 ≤ 33,33 ms,
+<code>hz</code> = 60. Registre térmico e teto de MHz no início.</li>
+<li><strong>B:</strong> ZIP com <code>capture_status=recorded</code>,
+4×64 poses com consenso, 252/252 pares de movimento verificados e
+256/256 comparações de Z. A estimativa B−A só vale com A e B no mesmo
+trecho e no mesmo estado térmico.</li>
+<li><strong>C:</strong> os mesmos critérios de B mais 252 linhas SGSR2,
+<code>timed</code> em todas e histórico positivo. A estimativa C−B só
+vale em par pareado. Nenhum byte da saída privada chega ao
+compositor.</li>
+<li><strong>D/E (futuro):</strong> a substituição precisa caber em p95 ≤
+33,33 ms sem dados atrasados para o quadro atual, com HUD nativo em
+1920×1080 depois da composição.</li>
+</ul>
+<p><strong>Hipóteses registradas.</strong></p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">ID</th>
+<th style="text-align: left;">Hipótese</th>
+<th style="text-align: left;">Situação</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">H1</td>
+<td style="text-align: left;">Os critérios acima são suficientes para
+A/B/C</td>
+<td style="text-align: left;">Proposta, aguarda o proprietário</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">H2</td>
+<td style="text-align: left;">A diferença B×C de custo é dominada pelo
+estado térmico</td>
+<td style="text-align: left;">Apoiada pelos dados (3.4); falta par
+pareado</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">H3</td>
+<td style="text-align: left;">O teste de profundidade do kit rejeita
+geometria estática sob translação da câmera</td>
+<td style="text-align: left;">Apoiada pelo modelo (3.5); falta teste no
+aparelho</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">H4</td>
+<td style="text-align: left;">A corrida de <code>vka_after</code> inline
+(F9) nunca ocorreu nas capturas</td>
+<td style="text-align: left;">Sem evidência contrária; não
+observada</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">H5</td>
+<td style="text-align: left;">Com o kit fechado, a instrumentação custa
+só verificações de ponteiro e desvio por passe</td>
+<td style="text-align: left;">Por inspeção; não medida</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">H6</td>
+<td style="text-align: left;">O passe que promove #9227 a 1920×1080 faz
+só escala, sem efeitos</td>
+<td style="text-align: left;">Não verificada; necessária antes de
+D/E</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Perguntas que mudam uma decisão</strong> (sem bloquear o
+restante):</p>
+<ol type="1">
+<li><strong>Assinatura.</strong> O APK dev17 gerado aqui usa outra chave
+e não atualiza a dev16 sem desinstalar, o que apagaria o pack. Prefere
+gerar o APK com a sua chave pelo comando da seção Entrega?</li>
+<li><strong>Par pareado.</strong> É possível repetir B e C no mesmo
+trecho da missão, partindo do térmico 0 e de 1000 MHz, alternando a
+ordem? Sem isso, C−B continua indeterminado.</li>
+</ol>
+<h2 id="2--fluxo-android">2 · Fluxo Android</h2>
+<p>O protótipo dev16 divergia do Java em pontos que mudam o que o
+jogador vê. A revisão também achou dois defeitos no próprio Java.</p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Divergência ou defeito</th>
+<th style="text-align: left;">Protótipo dev16</th>
+<th style="text-align: left;">Java (TemporalDiagKit)</th>
+<th style="text-align: left;">Correção</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Contagem</td>
+<td style="text-align: left;">Fases concluídas</td>
+<td style="text-align: left;">Fases solicitadas (<code>sent</code>)</td>
+<td style="text-align: left;">Protótipo dev17 mostra "Fases solicitadas
+n de 4"</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Pausa antes da 1ª fase</td>
+<td style="text-align: left;">Dizia que o modo ficava</td>
+<td style="text-align: left;">Volta à escolha B/C
+(<code>sent==0</code>)</td>
+<td style="text-align: left;">Protótipo segue o Java</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Perda de foco</td>
+<td style="text-align: left;">Ignorada</td>
+<td style="text-align: left;">Verificada em cada etapa</td>
+<td style="text-align: left;">Protótipo trata
+<code>blur</code>/<code>visibilitychange</code> e o diálogo como perda
+de foco</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Estados ausentes</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Exportando, falha de gravação, controle
+indisponível, fase sem confirmação</td>
+<td style="text-align: left;">Protótipo dev17 tem todos</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Interrupção silenciosa</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;"><code>next</code>/<code>awaitPhase</code>
+desligavam sem aviso; a retomada pulava a confirmação pendente; a fase 4
+interrompida não podia ser concluída</td>
+<td style="text-align: left;"><strong>F10</strong>, commit
+<code>d84e799c</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Diálogo durante a captura</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">O <code>AlertDialog</code> toma o foco da
+janela, e o próximo verificador (a cada 1 s na espera) interrompia a
+captura que o diálogo pedia para aguardar</td>
+<td style="text-align: left;"><strong>F11</strong>, commit
+<code>a5e0d52f</code>: aviso curto, sem diálogo</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Texto da fase 2</td>
+<td style="text-align: left;">"inclusive"</td>
+<td style="text-align: left;">"também"</td>
+<td style="text-align: left;">Alinhado</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Foco do teclado</td>
+<td style="text-align: left;">Caía no <code>body</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Diálogo com foco no título, Tab preso, Esc
+fecha e devolve o foco</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Teste do protótipo dev17 (Playwright, Chromium).</strong>
+Telas 280×560, 320×568, 412×915, 915×412, 640×360 e 568×320. Em todas:
+sem rolagem horizontal, botões com 44 px ou mais e dentro da tela (a
+mensagem rola e a barra de botões fica fixa, como no
+<code>AlertDialog</code>), quatro solicitações
+<code>DM_VK_TDK=11..14</code> exatamente uma vez cada. Cenários
+verificados: pausa antes da 1ª fase volta à escolha; kit aberto durante
+a captura não interrompe; perda de foco na espera da fase 1 seguida de
+Continuar conclui sem repetir a solicitação; interrupção na espera da
+fase 4 oferece Continuar e só conclui a espera; fase 2 sem confirmação
+avisa e marca "captura parcial"; rotação no meio mantém o estado; falha
+de gravação não abre o compartilhamento; reinício do processo zera o
+estado; controle indisponível não inicia. <code>aria-live=polite</code>,
+<code>lang=pt-BR</code>, diálogo com <code>aria-labelledby</code>.
+Resultado: 0 falhas.</p>
+<p><strong>Só o telefone valida:</strong> perda de foco real pela
+cortina de notificações, leitura dos avisos pelo TalkBack, layout do
+<code>AlertDialog</code> do sistema e o ciclo exportar → compartilhar →
+voltar ao jogo.</p>
+<h2 id="3--revisão-por-tarefa">3 · Revisão por tarefa</h2>
+<h3 id="31-vida-útil-de-consultas-e-recursos">3.1 Vida útil de consultas
+e recursos</h3>
+<ul>
+<li><strong>Timestamps (dev15).</strong> Todos os tempos da dev15 são
+inválidos: cerca de 1 µs, e o quadro 2093 com activate de 1,3254·10¹³
+µs. Causa: reset e timestamps eram gravados no <code>g_cb</code> da
+thread de replay enquanto <code>chunk()</code> já tinha enfileirado
+reset/begin da parte seguinte no encoder. A dev16 envia tudo pela fila
+do encoder com argumentos copiados. Evidência: na dev16 C, 129 de 129
+execuções foram cronometradas, com 0 falhas de validação. A dev16
+mascara o contador por <code>timestampValidBits</code>, aceita um wrap
+real e rejeita intervalos reversos ou ambíguos
+(<code>vka_tdk_sgsr_gpu.inc</code> 32–33 e 62).</li>
+<li><strong>Histórico contaminado (dev15 1806, 2132).</strong> Depois de
+uma saída rejeitada, os quadros 1807–1811 e 2133–2139 continuaram usando
+histórico sem anterior verificado. Correção sem espera por quadro:
+gerações invalidáveis (<code>ts_failed</code>/<code>ts_chain</code>,
+<strong>F7</strong>). A reprodução determinística está em
+<code>test_sgsr_chain.inc</code>.</li>
+<li><strong>Recursos.</strong> As imagens SGSR2 (cerca de 106 MB locais
+ao dispositivo) só são liberadas ao fim de uma sessão completa
+(<strong>F8</strong>). <code>vka_after</code> roda o callback na thread
+chamadora quando o fence já terminou (<strong>F9</strong>).
+<code>vka_enc_call</code> não confere <code>cb == g_ecb</code>
+(<strong>F6</strong>, latente).</li>
+</ul>
+<h3 id="32-modos-b-e-c-testes-do-readme">3.2 Modos B e C, testes do
+README</h3>
+<ul>
+<li>B pula <code>ts_draw</code>, <code>ts_end</code>,
+<code>ts_run</code> e <code>ts_report</code> (<code>td_sgsr</code> fica
+travado na fase 0). O ZIP B não tem linhas SGSR2. O processamento comum
+(movimento, Z esparso, UBO, cor) é o mesmo nos dois modos. O modo chega
+à exportação como <code>test_mode</code>
+(<code>motion</code>/<code>sgsr</code>) e o auditor o lê. Com o kit
+fechado, restam verificações de ponteiro e desvio por passe (H5, sem
+medição).</li>
+<li>Comandos, todos com resultado OK no HEAD final:
+<ul>
+<li><code>VK_ICD_FILENAMES=&lt;lavapipe icd&gt; TD_TEST_ARCHIVE=1 sh dm/host/tests/temporal/run.sh</code>:
+rc 0 em 12,9 s. SGSR2 1920×1080 com rejeições 30/30/144/30, histórico
+0/114/0/0 e timestamp 1. Os testes de duplicata, par ausente e
+adulteração passaram.</li>
+<li><code>python3 peanuts/tests/test_tdk16.py</code>,
+<code>test_tdk_audit.py</code>, <code>test_tdk_polar.py</code>: OK.</li>
+<li><code>python3 dm/tools/tdk/sgsr_spv.py --check</code> e
+<code>motion_spv.py --check</code> com o glslc do NDK 28.2: SPIR-V
+idêntico byte a byte. O glslc do apt (shaderc 2023.8) gera bytes
+diferentes.</li>
+</ul></li>
+<li><strong>Lacuna:</strong> o teste local usa um substituto do encoder,
+sem concorrência real nem Adreno.</li>
+</ul>
+<h3 id="33-reenvios-após-escrita-gpu-gw_">3.3 Reenvios após escrita GPU
+(gw_*)</h3>
+<p>Totais de 64 intervalos por fase:</p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Fase</th>
+<th style="text-align: right;">B chamadas</th>
+<th style="text-align: right;">B GB</th>
+<th style="text-align: right;">B ms p50/p95</th>
+<th style="text-align: right;">C chamadas</th>
+<th style="text-align: right;">C GB</th>
+<th style="text-align: right;">C ms p50/p95</th>
+<th style="text-align: right;">C wide∩tiny ≥</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">1</td>
+<td style="text-align: right;">9220</td>
+<td style="text-align: right;">1,64</td>
+<td style="text-align: right;">2,3/4,2</td>
+<td style="text-align: right;">9919</td>
+<td style="text-align: right;">2,28</td>
+<td style="text-align: right;">4,8/10,8</td>
+<td style="text-align: right;">1756</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">2</td>
+<td style="text-align: right;">12903</td>
+<td style="text-align: right;">2,43</td>
+<td style="text-align: right;">6,3/17,2</td>
+<td style="text-align: right;">8020</td>
+<td style="text-align: right;">2,14</td>
+<td style="text-align: right;">4,9/13,2</td>
+<td style="text-align: right;">2150</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">3</td>
+<td style="text-align: right;">7494</td>
+<td style="text-align: right;">1,56</td>
+<td style="text-align: right;">2,1/2,4</td>
+<td style="text-align: right;">7378</td>
+<td style="text-align: right;">2,15</td>
+<td style="text-align: right;">5,1/13,6</td>
+<td style="text-align: right;">2787</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">4</td>
+<td style="text-align: right;">9997</td>
+<td style="text-align: right;">1,61</td>
+<td style="text-align: right;">2,4/2,8</td>
+<td style="text-align: right;">13161</td>
+<td style="text-align: right;">2,55</td>
+<td style="text-align: right;">6,1/12,6</td>
+<td style="text-align: right;">1165</td>
+</tr>
+</tbody>
+</table>
+<p>A sonda escreve só na thread de replay. <code>gw_bytes</code> é a
+variação do contador de upload do backend, incrementado sob
+<code>g_tmu</code>. <code>gw_ns</code> é tempo de parede e inclui o
+fechamento do intervalo. <code>gw_wide</code> e <code>gw_tiny</code> se
+sobrepõem, e a dev16 não tinha como medir quanto. A dev17 registra
+<code>gw_both</code> exato, e o auditor informa <code>both</code> quando
+o campo existe e <code>both_min</code> (limite inferior) para a dev16
+(<strong>F5</strong>). A diferença B×C está confundida pelo térmico
+(3.4). Não proponho deduplicação antes de preservar aliases, fences,
+gerações e consumidores entre escritas.</p>
+<h3 id="34-auditor-e-janelas">3.4 Auditor e janelas</h3>
+<ul>
+<li>A referência da dev15 foi reproduzida exatamente: 252 pares, 80
+encaminhados, 78 aceitos, 66 com continuidade, 63 com histórico
+positivo. A dev16 C dá 252/129/129/129/126.</li>
+<li><strong>B fase 1 perdida.</strong> O perfil escolhido foi um mapa de
+sombra 1024×2048 com 150 desenhos, empatado em 550 pontos com a cena
+1440×810 de 30 desenhos. Resultado: <code>no_mrt</code> 63, Z
+<code>unsupported</code> 64, consenso 0, e o auditor abortava o ZIP
+inteiro (<strong>F1</strong>, <strong>F2</strong>). Os outros 15 perfis
+de fase das dev14–16 escolheram 1440×810 (551–580 pontos).</li>
+<li><strong>Tempos SGSR2 (dev16 C, 129 cronometrados):</strong> convert
+p50 1,06 ms, activate 1,57, upscale 2,80; total p50 5,42 / p90 5,91 /
+máx 8,54 ms, medidos com teto de 366 MHz.</li>
+<li><strong>Térmico.</strong> No trecho A, B ficou em térmico 0 a 1000
+MHz (gpu p50 15,5–21,2 ms) e C em térmico 1 (16,1–22,1 ms). Nas fases, B
+caiu para tetos de 834 → 720 → 629 MHz, com uma janela a 422 MHz. C
+passou o SGSR2 em térmico 2 com teto de 366 MHz: fps 27,2–30, gpu p90
+até 39,6 ms, intervalo p90 até 71,4 ms. Logo depois do kit, ainda a 366
+MHz e sem coleta, C mostra gpu 30,7 / 37,3 ms (p50/p90) a 28,9 fps.
+<strong>Somar cerca de 5,4 ms passa do teto de 33,33 ms; D/E precisam
+substituir trabalho, não acrescentar.</strong> C−B não pode ser estimado
+com este par.</li>
+<li><strong>Combate:</strong> 0 execuções SGSR2 de novo (gates
+<code>viewport</code> 52, <code>view</code> 11). A resolução dinâmica
+reduz a área ativa (1184×666 a 1360×765 na dev15), e o kit exige leitor
+e composição em 1440×810 → 1920×1080.</li>
+<li>Por que as duas dev16 saem "parcial": nenhuma foi truncada. As fases
+ocupam 0,64–1,40 MiB do log, abaixo da cauda de 4 MiB de
+<code>settled()</code>. O status vem dos critérios de qualidade: em B,
+consenso 0 na fase 1, 189 pares e 192 spans; em C, 231 pares
+(<strong>F13</strong>).</li>
+</ul>
+<h3 id="35-grafo-da-cena-e-referências">3.5 Grafo da cena e
+referências</h3>
+<p><strong>Grafo (quadro 2081 da dev15; numeração específica da
+captura).</strong> HDR B10G11R11 1440×810 (#8907) → leitor promovido a
+1920×1080 (#9227, escala seletiva) → composição R8G8B8A8 SRGB/UNORM →
+HUD. O SGSR2 privado lê o HDR e grava RGBA16F 1920×1080 com alfa
+diagnóstico e cor limitada pelo tonemap simples. <strong>Essa saída não
+pode ir direto ao compositor.</strong> O upstream inverte o tonemap ao
+gravar (<code>sgsr2_upscale.comp</code>), e o kit não. Para D/E, o
+resultado precisa voltar a HDR linear, substituir só a escala do leitor
+e manter o tonemap/gradação do jogo, a codificação sRGB da composição e
+o HUD nativo depois dela. Antes, é preciso verificar se o passe do #9227
+aplica outros efeitos além da escala (H6). Repetir o 1× só depois de
+desacoplar o detector da promoção do #9227.</p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Ponto</th>
+<th style="text-align: left;">Kit</th>
+<th style="text-align: left;">Referência</th>
+<th style="text-align: left;">Situação</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Convert: movimento</td>
+<td style="text-align: left;">Campo só de câmera do TDK
+(<code>motion = -2·v·mvs</code>), máscara 1000 se inválido</td>
+<td style="text-align: left;">snapdragon-gsr <code>d926f074</code>,
+<code>glsl_3_pass_cs/sgsr2_convert.comp</code> L90–99: reprojeção
+<code>clipToPrevClip</code> a partir de <code>NearestZ</code></td>
+<td style="text-align: left;">Equivalente para câmera; objetos sem vetor
+nos dois</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Convert: cor</td>
+<td style="text-align: left;">RGBA16F</td>
+<td style="text-align: left;">R32UI YCoCg 11/11/10 (L103–124)</td>
+<td style="text-align: left;">O empacotamento economizaria 9.331.200 B
+por quadro (auditoria dev15)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Z reverso</td>
+<td style="text-align: left;"><code>max</code>, d &gt; 1e-5</td>
+<td style="text-align: left;"><code>1 - min</code> (L73, L97)</td>
+<td style="text-align: left;">Adaptação correta</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Activate: profundidade comparada</td>
+<td style="text-align: left;"><strong>Z mais próximo do quadro
+anterior</strong> em PrevUV</td>
+<td style="text-align: left;">Z do <strong>quadro atual</strong> em
+PrevUV (L92–103); FSR2 2.2.1: Z reconstruído, teste unilateral
+(<code>ffx_fsr2_depth_clip.h</code> L27–80)</td>
+<td style="text-align: left;">Desvio intencional, documentado no
+shader</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Kfov</td>
+<td style="text-align: left;">1 (<code>ts_dispatch</code>,
+<code>vka_tdk_sgsr_gpu.inc</code> 185)</td>
+<td style="text-align: left;">O exemplo Vulkan da Qualcomm passa
+<code>tan(fov/2)·aspecto</code> (<code>sgsr2_context.cpp</code>
+<code>60a13ff4</code>); FSR2 usa |canto|/|centro|</td>
+<td style="text-align: left;">Para o FOV do jogo (37,0° vertical, 61,5°
+horizontal, estável nas três capturas): 0,595 na Qualcomm, 1,21 no
+FSR2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Ordem e dependências</td>
+<td style="text-align: left;">Barreiras por passe, timestamps pela fila
+do encoder</td>
+<td style="text-align: left;">Exemplo Qualcomm: cena → HUD → SGSR2 →
+blit de composição</td>
+<td style="text-align: left;">O HUD fica fora do upscale nos dois</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Modelo do recorte por profundidade</strong>
+(<code>depthclip_model.py 37</code>, cena sintética estática, 1440×810,
+30 fps, câmera 1,6 m acima do chão e inclinada 10° para baixo). A tabela
+mostra a porcentagem de pixels estáticos com
+<code>depthclip ≥ 0,1</code> (histórico desligado):</p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Caso</th>
+<th style="text-align: right;">Kit atual</th>
+<th style="text-align: right;">Upstream (Kfov Qualcomm)</th>
+<th style="text-align: right;">Kit unilateral (FSR2)</th>
+<th style="text-align: right;">Kit com Z reprojetado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Câmera parada</td>
+<td style="text-align: right;">1,8</td>
+<td style="text-align: right;">3,2</td>
+<td style="text-align: right;">0,0</td>
+<td style="text-align: right;">1,8</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Frente 4 m/s</td>
+<td style="text-align: right;">47,3</td>
+<td style="text-align: right;">81,9</td>
+<td style="text-align: right;">0,0</td>
+<td style="text-align: right;">5,7</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Frente 8 m/s</td>
+<td style="text-align: right;">79,0</td>
+<td style="text-align: right;">96,6</td>
+<td style="text-align: right;">0,0</td>
+<td style="text-align: right;">5,2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Ré 4 m/s</td>
+<td style="text-align: right;">32,8</td>
+<td style="text-align: right;">57,2</td>
+<td style="text-align: right;">32,8</td>
+<td style="text-align: right;">0,0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Giro 60°/s</td>
+<td style="text-align: right;">3,7</td>
+<td style="text-align: right;">26,5</td>
+<td style="text-align: right;">0,0</td>
+<td style="text-align: right;">2,3</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Parede a 5 m, frente 4 m/s</td>
+<td style="text-align: right;">72,8</td>
+<td style="text-align: right;">29,0</td>
+<td style="text-align: right;">0,0</td>
+<td style="text-align: right;">0,0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Desoclusão lateral atrás de um pilar
+(detectada)</td>
+<td style="text-align: right;">94,3</td>
+<td style="text-align: right;">14,4</td>
+<td style="text-align: right;">94,3</td>
+<td style="text-align: right;">94,3</td>
+</tr>
+</tbody>
+</table>
+<p>O restante de 2–6% nas colunas da direita é a faixa do horizonte. Ali
+o chão rasante muda muito de profundidade por linha, e todas as
+variantes rejeitam. Com 50° e 70° de FOV, a ordem entre as variantes se
+mantém.</p>
+<p><strong>Leitura.</strong> O desvio do kit em relação ao upstream
+ajuda na desoclusão (94% contra 14%) e no giro puro. Mas o teste
+simétrico contra a profundidade atual rejeita geometria estática quando
+a câmera avança ou recua, e o upstream sofre do mesmo problema. Comparar
+o Z anterior com o Z que o mesmo ponto tinha na vista anterior remove
+esse efeito e mantém a detecção de desoclusão. Isso combina com a
+rejeição maior na fase 3 da dev16 C (4629/9072 pontos da grade, clip p50
+0,40) do que na fase 2 (2801/9072, p50 0,20).
+<strong>Contraprova:</strong> pelo modelo, o giro puro rejeita só 3,7%,
+então os 31% da fase 2 têm outra origem, provavelmente a translação de
+uma câmera orbital, a rejeição por velocidade (<code>vrej</code>),
+personagens ou partículas. O modelo não reproduz o jogo e não mede
+qualidade visual.</p>
+<p><strong>Referências.</strong></p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Referência</th>
+<th style="text-align: left;">Commit e arquivos</th>
+<th style="text-align: left;">Uso nesta revisão</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;"><a
+href="https://github.com/eduaguiar122/snapdragon-gsr/tree/d926f074bcb9d714e179f1ce0fcb9ee2eeb5074e/sgsr/v2/include/glsl_3_pass_cs">eduaguiar122/snapdragon-gsr</a></td>
+<td style="text-align: left;"><code>d926f074</code>,
+<code>sgsr2_convert/activate/upscale.comp</code></td>
+<td style="text-align: left;">Leitura linha a linha; a fórmula do
+Activate foi reproduzida no modelo</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><a
+href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/blob/60a13ff4bfa2eb4e5b293babbeccb9be9e4bfc4f/samples/sgsr2/code/main/sgsr2_context.cpp#L355-L380">Exemplo
+Vulkan Qualcomm</a></td>
+<td style="text-align: left;"><code>60a13ff4</code>,
+<code>sgsr2_context.cpp</code> L355–380, <code>application.cpp</code>
+L895–994</td>
+<td style="text-align: left;">Kfov, jitter Halton, ordem cena → HUD →
+SGSR2 → blit; lido, não executado</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;"><a
+href="https://github.com/GPUOpen-Effects/FidelityFX-FSR2/blob/1680d1edd5c034f88ebbbb793d8b88f8842cf804/src/ffx-fsr2-api/shaders/ffx_fsr2_depth_clip.h#L27-L80">AMD
+FSR2</a></td>
+<td style="text-align: left;"><code>1680d1e</code> (2.2.1),
+<code>ffx_fsr2_depth_clip.h</code> L27–80</td>
+<td style="text-align: left;">Sinal unilateral e Kfov; reproduzidos no
+modelo</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Polar, Godot 4.4, BananaNative,
+N-Plus-Recomp-DQXI-SGSR2, gt-2-pc</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;"><strong>Pendentes</strong> nesta rodada;
+nada foi concluído a partir deles</td>
+</tr>
+</tbody>
+</table>
+<h2 id="4--defeitos">4 · Defeitos</h2>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">ID</th>
+<th style="text-align: left;">Gravidade</th>
+<th style="text-align: left;">Arquivo e linhas (dev17)</th>
+<th style="text-align: left;">Hipótese → evidência</th>
+<th style="text-align: left;">Contraprova</th>
+<th style="text-align: left;">Reprodução e teste</th>
+<th style="text-align: left;">Correção</th>
+<th style="text-align: left;">Estado</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">F1</td>
+<td style="text-align: left;">Alta</td>
+<td style="text-align: left;"><code>peanuts/scripts/tdk_audit.py</code>
+505–513</td>
+<td style="text-align: left;">Fase sem consenso abortava a auditoria de
+todo o ZIP B</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;"><code>diagkit.sh</code>, caso
+<code>noconsensus.log</code></td>
+<td style="text-align: left;">Informa <code>consensus_poses</code> e
+<code>consensus_N</code></td>
+<td style="text-align: left;"><code>e21eb65a</code>, verificado com os 4
+pares</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F2</td>
+<td style="text-align: left;">Alta</td>
+<td style="text-align: left;"><code>dm/temporal/diagkit.h</code>
+25–33</td>
+<td style="text-align: left;">Empate entre sombra 1024×2048 e cena
+1440×810; o <code>&gt;</code> estrito manteve a sombra</td>
+<td style="text-align: left;">Os outros 15 perfis acertaram; só falha no
+empate</td>
+<td style="text-align: left;"><code>diagkit_mock.c</code> (falhou antes,
+passa depois)</td>
+<td style="text-align: left;">Rejeitar alvos quadrados e em retrato</td>
+<td style="text-align: left;"><code>4dd71a0e</code>; telefone: B fase 1
+com consenso 64</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F3</td>
+<td style="text-align: left;">Alta (dev15)</td>
+<td style="text-align: left;"><code>vka_tdk_sgsr_gpu.inc</code>,
+<code>vka_exec.c</code> <code>chunk()</code></td>
+<td style="text-align: left;">Timestamps fora da fila do encoder</td>
+<td style="text-align: left;">dev16: 129/129 válidos</td>
+<td style="text-align: left;">Evidência dev15 × dev16</td>
+<td style="text-align: left;">Já corrigido na dev16</td>
+<td style="text-align: left;">Fechado</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F7</td>
+<td style="text-align: left;">Alta</td>
+<td style="text-align: left;"><code>vka_tdk_sgsr.inc</code> 13–17,
+100–107, 130–145</td>
+<td style="text-align: left;">Histórico seguia após saída rejeitada
+(dev15 1807–1811, 2133–2139)</td>
+<td style="text-align: left;">Nenhuma rejeição por validação na dev16
+C</td>
+<td style="text-align: left;"><code>test_sgsr_chain.inc</code> (falhou
+antes)</td>
+<td style="text-align: left;">Gerações
+<code>ts_failed</code>/<code>ts_chain</code>, sem espera</td>
+<td style="text-align: left;"><code>993ac201</code></td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F5</td>
+<td style="text-align: left;">Média</td>
+<td style="text-align: left;"><code>vka_tex.c</code> 5290–5300,
+<code>vka.h</code>, <code>vka_diagkit.inc</code></td>
+<td style="text-align: left;"><code>wide</code> e <code>tiny</code> se
+sobrepõem sem medida</td>
+<td style="text-align: left;">Limite inferior já calculável</td>
+<td style="text-align: left;"><code>test_tdk16.py</code>
+<code>test_overlap</code></td>
+<td style="text-align: left;">Contador <code>both</code></td>
+<td style="text-align: left;"><code>ffe1f85d</code></td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F10</td>
+<td style="text-align: left;">Média</td>
+<td style="text-align: left;"><code>TemporalDiagKit.java</code></td>
+<td style="text-align: left;">Interrupção silenciosa; retomada pulava a
+confirmação; fase 4 sem conclusão</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Protótipo + javac API 36</td>
+<td style="text-align: left;"><code>awaited</code>,
+<code>interrupted()</code></td>
+<td style="text-align: left;"><code>d84e799c</code>; telefone
+pendente</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F11</td>
+<td style="text-align: left;">Média</td>
+<td style="text-align: left;"><code>TemporalDiagKit.java</code>
+<code>open()</code></td>
+<td style="text-align: left;">O diálogo do kit tira o foco e interrompe
+a própria captura</td>
+<td style="text-align: left;">Antes de <code>d84e799c</code> a
+interrupção era silenciosa</td>
+<td style="text-align: left;">Protótipo (cenário 3) + javac</td>
+<td style="text-align: left;">Aviso em vez de diálogo durante a
+captura</td>
+<td style="text-align: left;"><code>a5e0d52f</code>; telefone
+pendente</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F12</td>
+<td style="text-align: left;">Média (bloqueia D/E)</td>
+<td style="text-align: left;"><code>gsr2/gsr2_activate.comp</code>
+31–44; <code>kfov=1</code> em <code>vka_tdk_sgsr_gpu.inc</code>
+184–186</td>
+<td style="text-align: left;">Teste simétrico contra o Z atual rejeita
+geometria estática sob translação</td>
+<td style="text-align: left;">Giro puro não explica a fase 2; o upstream
+é pior</td>
+<td style="text-align: left;"><code>depthclip_model.py</code>; falta
+caso de translação em <code>run.sh</code></td>
+<td style="text-align: left;">Comparar com o Z reprojetado (canal extra
+no campo do TDK)</td>
+<td style="text-align: left;">Proposta</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F8</td>
+<td style="text-align: left;">Média</td>
+<td style="text-align: left;"><code>vka_tdk_motion.inc</code> 66–74,
+<code>vka_tdk_sgsr_gpu.inc</code> 214</td>
+<td style="text-align: left;">Cerca de 106 MB retidos após sessão
+parcial ou falha de submissão</td>
+<td style="text-align: left;">Liberados ao fim do processo</td>
+<td style="text-align: left;">Sessão parcial no lavapipe, contagem de
+alocações</td>
+<td style="text-align: left;">Liberar ao sair do estado ativo, via
+<code>vka_after(fence)</code></td>
+<td style="text-align: left;">Proposta</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F9</td>
+<td style="text-align: left;">Média</td>
+<td style="text-align: left;"><code>vka_dev.c</code> 725–730</td>
+<td style="text-align: left;">Callback inline na thread de replay,
+concorrente com a de conclusão</td>
+<td style="text-align: left;">Nunca observado (H4)</td>
+<td style="text-align: left;">Teste de estresse com fences já
+concluídos</td>
+<td style="text-align: left;">Sempre enfileirar para a thread de
+conclusão</td>
+<td style="text-align: left;">Proposta; <code>ts_failed</code> já é
+atômico</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">F6</td>
+<td style="text-align: left;">Baixa (latente)</td>
+<td style="text-align: left;"><code>vka_enc.c</code> 535</td>
+<td style="text-align: left;"><code>vka_enc_call</code> não confere
+<code>cb == g_ecb</code></td>
+<td style="text-align: left;">Hoje sempre coincidem</td>
+<td style="text-align: left;">Asserção em build de teste</td>
+<td style="text-align: left;">Recusar a chamada com <code>cb</code>
+diferente</td>
+<td style="text-align: left;">Proposta</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">F13</td>
+<td style="text-align: left;">Baixa</td>
+<td style="text-align: left;"><code>TemporalArchive.java</code>
+145–156</td>
+<td style="text-align: left;">"parcial" mistura truncamento e
+qualidade</td>
+<td style="text-align: left;">Os critérios estão no
+<code>session.json</code></td>
+<td style="text-align: left;">Comparar campos</td>
+<td style="text-align: left;">Separar <code>truncated</code> de
+<code>quality</code></td>
+<td style="text-align: left;">Proposta</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">L1</td>
+<td style="text-align: left;">Limitação</td>
+<td style="text-align: left;"><code>vka_tdk_sgsr.inc</code>
+(<code>ts_draw</code>/<code>ts_end</code>)</td>
+<td style="text-align: left;">Área ativa da resolução dinâmica bloqueia
+o SGSR2 no combate</td>
+<td style="text-align: left;">Documentado na dev16</td>
+<td style="text-align: left;">Gates <code>viewport</code> 52</td>
+<td style="text-align: left;">Separar tamanho físico, área ativa e
+UV</td>
+<td style="text-align: left;">Próxima rodada</td>
+</tr>
+</tbody>
+</table>
+<p>Os commits seguem a ordem da tabela, cada um revertível sozinho.
+Nenhum toca a cadeia de shaders (<code>dmsh_*</code>,
+<code>vk_android_*</code>).</p>
+<h2 id="5--decisão">5 · Decisão</h2>
+<p><strong>Bloqueios para D/E</strong></p>
+<ol type="1">
+<li>Falta um par B/C pareado (H2). Sem ele, C−B não pode ser
+estimado.</li>
+<li>Logo depois do kit, a 366 MHz, já há gpu p50 de 30,7 ms. Mais 5,4 ms
+de SGSR2 passa do teto, então só uma substituição real cabe.</li>
+<li>Combate sem execução SGSR2 (L1).</li>
+<li>F12: o teste de profundidade precisa da variante reprojetada antes
+de qualquer leitura de qualidade.</li>
+<li>As correções da dev17 ainda não rodaram no aparelho.</li>
+</ol>
+<p><strong>Evidências</strong></p>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Afirmação</th>
+<th style="text-align: left;">Base</th>
+<th style="text-align: left;">Tipo</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Referência dev15 252/80/78/66/63</td>
+<td style="text-align: left;">Auditor sobre 072745</td>
+<td style="text-align: left;">Medida, reproduzida</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Tempos da dev15 inválidos e da dev16
+válidos</td>
+<td style="text-align: left;">072745 × 093740</td>
+<td style="text-align: left;">Medida</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">SGSR2 5,42 ms p50 a 366 MHz</td>
+<td style="text-align: left;">093740, 129 execuções</td>
+<td style="text-align: left;">Medida, térmico 2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">B fase 1 perdida por empate de perfil</td>
+<td style="text-align: left;">093411 + <code>td_score</code></td>
+<td style="text-align: left;">Medida + código</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Confusão térmica B×C</td>
+<td style="text-align: left;"><code>janelas.py</code> sobre
+093411/093740</td>
+<td style="text-align: left;">Medida</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Sobreposição
+<code>wide</code>/<code>tiny</code> ≥ 1165–2787 por fase</td>
+<td style="text-align: left;">093740</td>
+<td style="text-align: left;">Limite inferior</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Rejeição estática sob translação</td>
+<td style="text-align: left;"><code>depthclip_model.py</code></td>
+<td style="text-align: left;">Modelo</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Rejeição maior na fase 3 que na 2</td>
+<td style="text-align: left;">093740</td>
+<td style="text-align: left;">Medida, causa não isolada</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Diálogo interrompe a captura</td>
+<td style="text-align: left;">Código +
+<code>onWindowFocusChanged</code></td>
+<td style="text-align: left;">Inspeção + protótipo</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Custo com o kit fechado</td>
+<td style="text-align: left;">Código</td>
+<td style="text-align: left;">Inspeção (H5)</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Qualidade visual</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Não medida</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Reinício?</strong> Não. Os dados da C são privados e nada
+atrasado alimenta o quadro exibido. O HUD não é afetado, e a C só
+acrescenta trabalho porque é diagnóstica. A base <code>935d64cc</code>
+com os commits da dev17 continua sendo a última base válida. D/E devem
+nascer isolados dela, depois de desacoplar o detector do #9227.</p>
+<p><strong>Próximo experimento mínimo</strong></p>
+<ol type="1">
+<li>Instalar a dev17 assinada pelo proprietário sobre a dev16,
+preservando o pack.</li>
+<li>Escolher um trecho fixo da missão e rodar, a partir do térmico 0 e
+de 1000 MHz e com resfriamento entre execuções: A 15 s → B → C, e depois
+A → C → B. Se possível, três repetições.</li>
+<li>Para cada par, compartilhar o ZIP e o log. Aceitar quando B tiver
+consenso 64 na fase 1, nenhuma interrupção indevida ao abrir o kit e C−B
+estimável por janela no mesmo teto de MHz.</li>
+<li>Em paralelo, sem telefone: acrescentar a <code>run.sh</code> quadros
+sintéticos com translação para frente e comparar o Activate atual com a
+variante reprojetada no lavapipe.</li>
+</ol>
+<p><strong>Só o telefone valida:</strong> o consenso da fase 1 com F2, o
+fluxo Android com F10 e F11, o custo real de <code>gw_both</code>, os
+tempos no Adreno, o térmico e o HUD.</p>
+<h2 id="entrega">Entrega</h2>
+<ul>
+<li>Branch <code>review/temporal-diagkit-dev17</code> com os commits
+<code>4dd71a0e</code>, <code>e21eb65a</code>, <code>993ac201</code>,
+<code>ffe1f85d</code>, <code>d84e799c</code>, <code>a5e0d52f</code> e o
+deste documento.</li>
+<li>APK de referência <code>Peanuts-0.2.1-dev17.apk</code>, pacote
+<code>dev.nxnative.android.peanutsdev</code>, versão 0.2.1-dev17, código
+200116, 38.736.696 bytes, SHA-256
+<code>f43383a0c4db9172196ebaa1e588f1dbedbc48456f1bd8eb6f63488311b0c975</code>.
+Ele é gerado do commit <code>a5e0d52f</code>, e cada log registra o
+commit <code>a5e0d52f3ac7</code> na linha <code>nxnative</code>. O
+commit da documentação não altera o app. Os assets <code>pack/</code>
+(ferramentas do construtor), <code>profiles/</code>,
+<code>python.zip</code> e as bibliotecas de tradução coincidem com a
+dev16. <strong>A assinatura é de uma chave de depuração
+descartável</strong> (certificado SHA-256 <code>51e7e7e7…0e16</code>),
+diferente da chave da dev16. O Android não aceita este APK como
+atualização, e desinstalar a dev16 apaga o pack. Use-o para conferência
+ou em instalação limpa.</li>
+<li>Para reusar o pack, gere com a sua chave, na raiz do
+repositório:</li>
+</ul>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> android/app <span class="kw">&amp;&amp;</span> <span class="va">ANDROID_HOME</span><span class="op">=&lt;</span>sdk<span class="op">&gt;</span> gradle <span class="ex">apk</span> <span class="at">-PnxApp</span><span class="op">=</span>peanuts <span class="at">-PnxAppId</span><span class="op">=</span>peanutsdev <span class="dt">\</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">-PnxGames</span><span class="op">=</span>01002B00111A2000 <span class="at">-PnxVersion</span><span class="op">=</span>0.2.1-dev17 <span class="at">-PnxVersionCode</span><span class="op">=</span>200116 <span class="at">-PnxPackStage</span><span class="op">=&lt;</span>estágio do pack<span class="op">&gt;</span></span></code></pre></div>
+<p>O estágio é o mesmo usado na dev16. O <code>fontTools</code> precisa
+estar instalado; sem ele, a fonte <code>nintendo_ext.ttf</code> sai
+vazia e os ícones de botão aparecem como "?".</p>
+</main></body>
+</html>

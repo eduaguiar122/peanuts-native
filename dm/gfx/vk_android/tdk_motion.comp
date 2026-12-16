@@ -1,0 +1,100 @@
+#version 450
+// Camera-only motion in render pixels, previous minus current. The viewport
+// maps raster Y into clip Y and back. All controls share one pair of D24 planes.
+layout(local_size_x=8,local_size_y=8) in;
+layout(std430,set=0,binding=0) buffer Memory { uint word[]; };
+layout(push_constant) uniform Params {
+    vec4 row[4];
+    uint w, h, current, previous, field, sampleBase, stamp, flipY;
+} pc;
+shared float tile[100];
+float depthAt(uint p) { return float(word[p]&0xffffffu)/16777215.0; }
+// Keep dev10's bilinear test unchanged for paired comparisons.
+uint classify(vec2 tex,float projected) {
+    vec2 size=vec2(pc.w,pc.h);
+    if (any(lessThan(tex,vec2(0))) || any(greaterThanEqual(tex,size-1.0))) return 1u;
+    uint at=pc.previous+uint(tex.y)*pc.w+uint(tex.x);
+    vec4 t=vec4(depthAt(at),depthAt(at+1),depthAt(at+pc.w),depthAt(at+pc.w+1));
+    float lo=min(min(t.x,t.y),min(t.z,t.w)),hi=max(max(t.x,t.y),max(t.z,t.w));
+    if (lo<=0.0) return 0u;
+    if (hi-lo>0.04*hi+1e-5) return 2u;
+    vec2 a=fract(tex);
+    float delta=abs(mix(mix(t.x,t.y,a.x),mix(t.z,t.w,a.x),a.y)-projected);
+    return delta<0.01*projected+1e-5 ? 3u : 4u;
+}
+uint velocityAt(ivec2 q, float z, float signY, out vec2 mv) {
+    mv=vec2(0);
+    if (z<=0.0) return 0u;
+    vec2 size=vec2(pc.w,pc.h),axis=vec2(1.0,signY);
+    vec2 uv=(vec2(q)+0.5)/size;
+    vec4 v=vec4((2.0*uv-1.0)*axis,z,1);
+    vec4 p=vec4(dot(pc.row[0],v),dot(pc.row[1],v),dot(pc.row[2],v),dot(pc.row[3],v));
+    if (!(p.w>1e-6 && p.z>0.0 && p.z<=p.w)) return 1u;
+    vec2 old=p.xy/p.w*axis*0.5+0.5;
+    if (!all(greaterThanEqual(old,vec2(0))) || !all(lessThan(old,vec2(1)))) return 1u;
+    mv=(p.xy/p.w-v.xy)*axis*(0.5*size);
+    return classify(vec2(q)+mv,p.z/p.w);
+}
+void main() {
+    ivec2 origin=ivec2(gl_WorkGroupID.xy)*8;
+    for (uint t=gl_LocalInvocationIndex;t<100u;t+=64u) {
+        ivec2 a=clamp(origin+ivec2(t%10u,t/10u)-1,ivec2(0),ivec2(pc.w,pc.h)-1);
+        tile[t]=depthAt(pc.current+uint(a.y)*pc.w+uint(a.x));
+    }
+    // Threads outside a partial workgroup must still populate its halo.
+    barrier();
+    uvec2 q=gl_GlobalInvocationID.xy;
+    if (q.x>=pc.w || q.y>=pc.h) return;
+    uint i=q.y*pc.w+q.x;
+    int center=11+int(gl_LocalInvocationID.y)*10+int(gl_LocalInvocationID.x);
+    float z=tile[center],nearest=z;
+    ivec2 nearQ=ivec2(q);
+    for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) {
+        float zz=tile[center+10*y+x];
+        if (zz>nearest) {
+            nearest=zz;
+            nearQ=clamp(ivec2(q)+ivec2(x,y),ivec2(0),ivec2(pc.w,pc.h)-1);
+        }
+    }
+    float sy=pc.flipY!=0u?-1.0:1.0;
+    // Reverse Z. Borrow the nearer surface's vector only across a discontinuity.
+    // Do not authorize temporal history at such a silhouette.
+    bool dilate=nearest-z>0.04*nearest+1e-5;
+    vec2 mv;
+    uint state=velocityAt(dilate?nearQ:ivec2(q),dilate?nearest:z,sy,mv);
+    uint packedXY=packHalf2x16(mv);
+    word[pc.field+2*i]=packedXY;
+    uint packedBA=packHalf2x16(vec2(state==3u && !dilate?1.0:0.0,float(state)));
+    word[pc.field+2*i+1]=packedBA;
+    if ((q.x&31u)==16u && (q.y&31u)==16u) {
+        // Diagnostic samples always use the center, including at silhouettes.
+        vec2 unused;
+        uint alternate=velocityAt(ivec2(q),z,-sy,unused);
+        uint stationary=z>0.0?classify(vec2(q),z):0u;
+        if (dilate) state=velocityAt(ivec2(q),z,sy,mv);
+        uint j=pc.sampleBase+4u*((q.y>>5)*64u+(q.x>>5));
+        word[j]=floatBitsToUint(mv.x);
+        word[j+1]=floatBitsToUint(mv.y);
+        word[j+2]=floatBitsToUint(z);
+        // Sparse witnesses for offline verification. Store the actual D24
+        // footprint and the actual packed output, even when dilation changed it.
+        uvec2 cell=q>>5;
+        if ((cell.x%5u)==0u && (cell.y%5u)==0u) {
+            uint o=pc.sampleBase+64u*36u*4u+8u*((cell.y/5u)*12u+cell.x/5u);
+            vec2 tex=vec2(q)+mv;
+            uint loc=0xffffffffu;
+            uvec4 z4=uvec4(0);
+            if (all(greaterThanEqual(tex,vec2(0))) && all(lessThan(tex,vec2(pc.w,pc.h)-1.0))) {
+                loc=uint(tex.y)*pc.w+uint(tex.x);
+                uint b=pc.previous+loc;
+                z4=uvec4(word[b],word[b+1],word[b+pc.w],word[b+pc.w+1])&0xffffffu;
+            }
+            word[o]=loc;
+            for (uint k=0u;k<4u;k++) word[o+1u+k]=z4[k];
+            word[o+5u]=packedXY;
+            word[o+6u]=packedBA;
+            word[o+7u]=pc.stamp;
+        }
+        word[j+3]=pc.stamp|state|(alternate<<3)|(stationary<<6)|(uint(dilate)<<9);
+    }
+}

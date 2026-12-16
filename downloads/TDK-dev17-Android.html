@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Temporal DiagKit · Fluxo Android dev17</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#102328;color:#edf6f3;font:16px/1.42 system-ui,sans-serif}
+main{min-height:100dvh;display:grid;gap:12px;align-content:center;justify-items:center;padding:clamp(8px,3vmin,26px);background:radial-gradient(ellipse at 12% 80%,#53735973,transparent 53%),linear-gradient(146deg,#152531,#22474c)}
+.game,.bench{width:min(100%,560px);background:#131f26;border:1px solid #577576;border-radius:22px;padding:clamp(14px,4vmin,26px);box-shadow:0 16px 50px #04111660}
+header{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:#9ce4cb;font-size:12px;letter-spacing:.07em}
+h1{font-size:clamp(19px,5vmin,25px);margin:10px 0 6px}h2{font-size:20px;margin:0 0 8px}
+p{margin:8px 0 14px;color:#cedcdf}.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+button,select{border:1px solid #658585;color:#eff;background:#21363c;min-height:44px;padding:8px 13px;border-radius:18px;font:600 14px system-ui;cursor:pointer}
+button.primary{background:#9ce4cb;color:#102328;border-color:transparent}
+:focus-visible{outline:3px solid #ffcb6e;outline-offset:2px}
+.scrim{position:fixed;inset:0;display:grid;place-items:center;padding:8px;background:#02090cb8}
+.scrim[hidden],.sheet[hidden]{display:none}
+[role=dialog]{width:min(100%,500px);max-height:calc(100dvh - 16px);display:flex;flex-direction:column;background:#1b2c33;border:1px solid #7fa3a0;border-radius:20px;padding:clamp(12px,4vmin,22px)}
+[role=dialog] p{flex:1 1 auto;min-height:0;overflow:auto}
+#d-text{white-space:pre-line}
+.toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);background:#e9f4f1;color:#102328;border-radius:16px;padding:10px 14px;font-weight:600;box-shadow:0 6px 24px #0009}
+.toast:empty{display:none}
+.bench{font-size:14px}.bench summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:#9ce4cb;font-weight:700}
+.bench label{display:flex;gap:8px;align-items:center;min-height:44px}.bench input{width:22px;height:22px}
+.bench ol{max-height:180px;overflow:auto;padding-left:22px;font:12px/1.5 ui-monospace,monospace;color:#cedcdf}
+code{font:13px ui-monospace,monospace;color:#9ce4cb;overflow-wrap:anywhere}
+</style>
+<main>
+ <section class="game" aria-labelledby="g-title">
+  <header><b>PROTÓTIPO · ANDROID</b><span>DEV17 · 30 FPS · 60 Hz</span></header>
+  <h1 id="g-title">A · Referência em jogo</h1>
+  <p>Jogo simulado na mesma missão, com HUD visível e escala 810p → 1080p. A geração de quadros fica desligada. Esta página não executa o jogo nem coleta dados.</p>
+  <div class="row"><button id="log">Share log</button><button id="kit" class="primary">Temporal DiagKit</button></div>
+ </section>
+ <details class="bench">
+  <summary>Simulação (fora do jogo)</summary>
+  <label><input type="checkbox" id="live" checked> Controle ao vivo disponível</label>
+  <label><input type="checkbox" id="fail"> Falha ao gravar o ZIP</label>
+  <label>Fase sem confirmação <select id="unconfirmed"><option value="0">nenhuma</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+  <label>Velocidade <select id="speed"><option value="1">1× (tempos do Java)</option><option value="4">4×</option><option value="20">20×</option></select></label>
+  <div class="row"><button id="shade">Perder o foco por 5 s</button><button id="restart">Encerrar e abrir o jogo</button></div>
+  <p>Estado: <code id="state"></code></p>
+  <ol id="trail" aria-label="Avisos e solicitações"></ol>
+  <p>Contagens do ZIP são simuladas. O protótipo segue TemporalDiagKit.java da dev17: o kit aberto durante a captura mostra só um aviso e não toma o foco.</p>
+ </details>
+</main>
+<div class="scrim" id="scrim" hidden><div role="dialog" aria-modal="true" aria-labelledby="d-title" aria-describedby="d-text"><h2 id="d-title" tabindex="-1">Temporal DiagKit</h2><p id="d-text" tabindex="0"></p><div class="row" id="d-actions"></div></div></div>
+<div class="scrim sheet" id="sheet" hidden><div role="dialog" aria-modal="true" aria-labelledby="s-title"><h2 id="s-title" tabindex="-1">Compartilhar com</h2><p>Escolha um destino privado para o ZIP e guarde também o log da mesma execução.</p><div class="row"><button data-close>Cancelar</button><button class="primary" data-close>Arquivos</button></div></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<script>
+'use strict';
+const $=q=>document.querySelector(q);
+const steps=['Câmera parada','Gire a câmera devagar, também na vertical','Mova o personagem com a câmera fixa','Combate com HUD'];
+const T={start:550,lead:3500,settle:6500,poll:1000,late:3500,toast:3500,export:1200,ready:5000};
+const params=new URLSearchParams(location.search);
+$('#speed').value=params.get('speed')||'4';
+const speed=()=>Number($('#speed').value)||1;
+// Static fields of TemporalDiagKit: they live as long as the game process.
+let sent=0,awaited=0,active=false,exporting=false,motionOnly=false,session=false,requested=[];
+let process=0,windowFocus=true,dialogOpen=false,sheetOpen=false,lastFocus=null;
+const clock=()=>performance.now()*speed();
+function later(fn,ms){const p=process;setTimeout(()=>{if(p===process)fn()},ms/speed())}
+function note(s){const li=document.createElement('li');li.textContent=(clock()/1000).toFixed(1)+' s · '+s;$('#trail').append(li);li.scrollIntoView({block:'nearest'});render()}
+// Toasts queue as on Android; the live region announces each one.
+const toasts=[];let showing=false;
+function show(s){toasts.push(s);note('aviso: '+s);if(!showing)pump()}
+function pump(){const s=toasts.shift();showing=s!==undefined;$('#toast').textContent=s||'';if(showing)setTimeout(pump,T.toast/speed())}
+const hasWindowFocus=()=>windowFocus&&!dialogOpen&&!sheetOpen;
+const live=()=>$('#live').checked;
+function render(){$('#state').textContent=`modo=${sent?(motionOnly?'B':'C'):'-'} sent=${sent} awaited=${awaited} active=${active} exporting=${exporting} foco=${hasWindowFocus()}`}
+
+function dialog(text,buttons){
+ lastFocus=document.activeElement;dialogOpen=true;
+ $('#d-text').textContent=text;
+ const order=[buttons.neutral,['Voltar',null],buttons.positive].filter(Boolean);
+ $('#d-actions').replaceChildren(...order.map(([name,action],i)=>{
+  const b=document.createElement('button');b.textContent=name;if(i===order.length-1&&buttons.positive)b.className='primary';
+  b.onclick=()=>{close();if(action)action()};return b;
+ }));
+ $('#scrim').hidden=false;$('#d-title').focus();render();
+}
+function close(){$('#scrim').hidden=true;dialogOpen=false;(lastFocus&&lastFocus.isConnected?lastFocus:$('#kit')).focus();render()}
+function open(){
+ if(active){show('Captura em andamento · '+sent+' de 4 fases solicitadas. Volte ao jogo.');return}
+ if(exporting)dialog('Preparando o ZIP…',{});
+ else if(sent===0)dialog('A · Referência — jogue 15 s antes de iniciar. Mantenha 810p → 1080p, 30 FPS, painel a 60 Hz e geração de quadros desligada.\n\nB · Movimento — coleta sem reconstrução.\nC · SGSR2 — mesma coleta e teste em saída privada. A tela mantém a imagem do jogo.\n\nEscolha um modo por execução. Siga os quatro avisos com o HUD visível. O ZIP contém dados do aparelho, matrizes, amostras e tempos. Guarde também o log.',
+  {neutral:['B · Movimento',()=>start(true)],positive:['C · SGSR2',()=>start(false)]});
+ else{
+  const b={neutral:['Compartilhar ZIP',share]};
+  if(sent<4||sent>awaited)b.positive=['Continuar',()=>start(motionOnly)];
+  dialog((motionOnly?'B · Movimento':'C · SGSR2')+' · Fases solicitadas '+sent+' de 4. Para trocar de modo, encerre e abra o jogo.',b);
+ }
+}
+function start(control){
+ if(active||(sent>=4&&awaited>=4))return;
+ session=true;
+ if(!session||!live()){show('Log ou controle ao vivo indisponível.');return}
+ motionOnly=control;active=true;render();
+ later(()=>{if(sent>awaited)awaitPhase(sent,0);else next()},T.start);
+}
+function interrupted(){active=false;show('Captura interrompida. Abra o kit para continuar.')}
+function temporalPhase(phase){if(!live())return false;note('runCtl: env DM_VK_TDK='+(phase+(motionOnly?10:0)));return true}
+function next(){
+ if(!hasWindowFocus()){interrupted();return}
+ if(sent===4){active=false;show('Abra Temporal DiagKit e escolha Compartilhar ZIP.');return}
+ show((sent+1)+'/4 · '+steps[sent]);
+ later(()=>{
+  if(!hasWindowFocus()||!temporalPhase(sent+1)){interrupted();return}
+  sent++;requested[sent]=clock();render();
+  later(()=>awaitPhase(sent,0),T.settle);
+ },T.lead);
+}
+// TemporalArchive.settled: 65 frames, 64 poses, 63 motion rows (and 63 SGSR2 rows in C) in the log tail.
+const settled=phase=>Number($('#unconfirmed').value)!==phase&&clock()-requested[phase]>=T.ready;
+function awaitPhase(phase,attempts){
+ if(!hasWindowFocus()){interrupted();return}
+ const done=settled(phase);
+ later(()=>{
+  if(!active||phase!==sent)return;
+  if(!done&&attempts<16){later(()=>awaitPhase(phase,attempts+1),T.poll);return}
+  awaited=phase;render();
+  if(!done)show('Fase '+phase+' sem confirmação completa. Guarde o ZIP.');
+  later(next,done?0:T.late);
+ },0);
+}
+function share(){
+ if(!session||exporting||active)return;
+ exporting=true;render();
+ later(()=>{
+  exporting=false;
+  if($('#fail').checked){show('Falha na exportação. Use Share log.');return}
+  const n=sent,u=Number($('#unconfirmed').value),partial=n<4||(u>0&&u<=n);
+  show((motionOnly?'B · Movimento · ':'SGSR2 '+63*n+'/252 · histórico em '+62*n+' · ')+64*n+'/256 comparações de Z · '+63*n+' grades RGB · '+63*n+'/252 pares de movimento'+(partial?' · captura parcial':''));
+  lastFocus=document.activeElement;sheetOpen=true;$('#sheet').hidden=false;$('#s-title').focus();render();
+ },T.export);
+}
+function trap(e,box){
+ if(e.key==='Escape'){e.preventDefault();box===$('#scrim')?close():closeSheet();return}
+ if(e.key!=='Tab')return;
+ const f=[...box.querySelectorAll('[tabindex="0"],button')];if(!f.length)return;
+ if(e.shiftKey&&(document.activeElement===f[0]||document.activeElement===box.querySelector('h2'))){e.preventDefault();f[f.length-1].focus()}
+ else if(!e.shiftKey&&document.activeElement===f[f.length-1]){e.preventDefault();f[0].focus()}
+}
+function closeSheet(){$('#sheet').hidden=true;sheetOpen=false;$('#kit').focus();render()}
+$('#scrim').addEventListener('keydown',e=>trap(e,$('#scrim')));
+$('#sheet').addEventListener('keydown',e=>trap(e,$('#sheet')));
+$('#scrim').addEventListener('click',e=>{if(e.target===e.currentTarget)close()});
+$('#sheet').querySelectorAll('[data-close]').forEach(b=>b.onclick=closeSheet);
+$('#kit').onclick=open;
+$('#log').onclick=()=>show('Log da sessão compartilhado (simulado).');
+$('#shade').onclick=()=>{windowFocus=false;note('foco perdido');setTimeout(()=>{windowFocus=true;note('foco de volta')},5000/speed())};
+$('#restart').onclick=()=>{process++;sent=awaited=0;active=exporting=motionOnly=session=false;requested=[];
+ if(dialogOpen)close();if(sheetOpen)closeSheet();note('processo :game reiniciado; o estado do kit recomeça');};
+addEventListener('blur',()=>{windowFocus=false;render()});
+addEventListener('focus',()=>{windowFocus=true;render()});
+document.addEventListener('visibilitychange',()=>{windowFocus=!document.hidden;render()});
+window.tdk={state:()=>({sent,awaited,active,exporting,mode:sent?(motionOnly?'B':'C'):'',focus:hasWindowFocus(),toast:$('#toast').textContent}),
+ trail:()=>[...$('#trail').children].map(li=>li.textContent.replace(/^[\d.]+ s · /,''))};
+render();
+</script>
+</html>
