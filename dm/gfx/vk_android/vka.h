@@ -471,7 +471,7 @@ void vka_tex_pfb_draw(void);                   // the draw or dispatch being rec
 void vka_tex_pfb_commit(VkCommandBuffer cb, uint64_t fence);   // the submission's end (vka_exec.c): the bitmap copied to a host slot and cleared
 VkImageView vka_view(vka_img *im, VkFormat fmt, VkImageViewType type, VkImageAspectFlags aspect, uint32_t level, uint32_t nlevels, uint32_t layer, uint32_t nlayers, const VkComponentMapping *swz);
 // Replay-only TDK interval. Only aggregate counts leave the renderer.
-typedef struct { unsigned long long calls,wide,tiny,bytes,ns; } vka_tdk_uploads;
+typedef struct { unsigned long long calls,wide,tiny,both,bytes,ns; } vka_tdk_uploads;
 extern vka_tdk_uploads *vka_tdk_upload_probe;
 void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence);   // PEANUTS: submission recording starts at this fence, including uploads not bound by a draw
 int vka_tex_bc_sync_any_pending(void);   // PEANUTS: any GPU-written uncompressed aliases waiting for a compressed read

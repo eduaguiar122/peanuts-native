@@ -460,10 +460,20 @@ def upload_intervals(events, mode):
         raise ValueError("Expected 64 upload intervals")
     totals = Counter()
     times = []
+    exact = all("gw_both" in r for r in frames)
     for r in frames:
         fields = {k:int(r.get("gw_"+k,-1)) for k in ("calls","wide","tiny","bytes","ns")}
         if min(fields.values())<0 or max(fields["wide"],fields["tiny"])>fields["calls"]:
             raise ValueError("Missing or inconsistent upload counts")
+        if exact:
+            # Calls in both categories: a wide write and a texture of at most 4 KiB.
+            fields["both"] = int(r["gw_both"])
+            if (not 0<=fields["both"]<=min(fields["wide"],fields["tiny"])
+                    or fields["wide"]+fields["tiny"]-fields["both"]>fields["calls"]):
+                raise ValueError("Inconsistent upload overlap")
+        else:
+            # dev16 did not count the overlap: only its lower bound is known.
+            fields["both_min"] = max(0, fields["wide"]+fields["tiny"]-fields["calls"])
         times.append(fields.pop("ns")/1e6)
         totals.update(fields)
     times.sort()

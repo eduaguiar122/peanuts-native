@@ -68,11 +68,11 @@ static void td_finish(void) {
         td.storage?"storage_write":td.narrow?"viewport":td.invalid?"no_ubo":"unsupported";
     // Between consecutive replay ticks, including prepare at the next boundary.
     // The discovery interval stays separate from the 64 measured intervals.
-    char uploads[192]="";
+    char uploads[224]="";
 #ifdef __ANDROID__
     vka_tdk_upload_probe=NULL;
-    snprintf(uploads,sizeof uploads," gw_calls=%llu gw_wide=%llu gw_tiny=%llu gw_bytes=%llu gw_ns=%llu",
-        td_uploads.calls,td_uploads.wide,td_uploads.tiny,td_uploads.bytes,td_uploads.ns);
+    snprintf(uploads,sizeof uploads," gw_calls=%llu gw_wide=%llu gw_tiny=%llu gw_both=%llu gw_bytes=%llu gw_ns=%llu",
+        td_uploads.calls,td_uploads.wide,td_uploads.tiny,td_uploads.both,td_uploads.bytes,td_uploads.ns);
 #endif
     TDLOG("frame","step=%u status=%s passes=%u depth=%u excluded=%u matches=%u rect_reject=%u storage=%u invalid=%u draws=%u indexed=%u duplicate=%u indirect=%u overflow=%u cs=%u hud_like=%u hud_lost=%u graph=%u unresolved=%u limited=%u dropped=%u elapsed_ns=%llu%s",
         tdw.step,state,td.passes,td.depth_count,td.unsupported,td.matched,td.narrow,td.storage,td.invalid,

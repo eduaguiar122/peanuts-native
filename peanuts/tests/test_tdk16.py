@@ -17,7 +17,7 @@ class TemporalUploadTests(unittest.TestCase):
     def test_control(self):
         v=upload_intervals(self.events, "motion")
         self.assertEqual(v["prepare_gw_ms"], dict(mean=32.5, p50=32, p95=61, maximum=64))
-        self.assertEqual(v["totals"], dict(calls=128, wide=64, tiny=128, bytes=32768))
+        self.assertEqual(v["totals"], dict(calls=128, wide=64, tiny=128, bytes=32768, both_min=64))
         self.events.append(("sgsr", {}))
         with self.assertRaises(ValueError):
             upload_intervals(self.events, "motion")
@@ -32,6 +32,19 @@ class TemporalUploadTests(unittest.TestCase):
             upload_intervals(self.events, "sgsr")
         with self.assertRaises(ValueError):
             upload_intervals(self.events[:-1], "sgsr")
+
+    def test_overlap(self):
+        for _,r in self.events[1:]:
+            r["gw_both"]="1"
+        v=upload_intervals(self.events, "motion")
+        self.assertEqual(v["totals"], dict(calls=128, wide=64, tiny=128, both=64, bytes=32768))
+        for both in ("2","-1"):
+            self.events[-1][1]["gw_both"]=both
+            with self.assertRaises(ValueError):
+                upload_intervals(self.events, "motion")
+        self.events[-1][1].update(gw_both="0")
+        with self.assertRaises(ValueError):
+            upload_intervals(self.events, "motion")
 
 
 if __name__ == "__main__":

@@ -5290,9 +5290,11 @@ void vka_tex_prepare(VkCommandBuffer cb, uint64_t fence) {   // PEANUTS: image r
                 tex_t t = {0}; t.serial = im->serial; t.d = im->d; t.L = im->L; t.mem = (uint8_t *)im->mem;
                 if (im->track) upload_tracked(im, &t, cb); else upload_fill(im, &t, cb);
                 if (probe) {
+                    int wide=w->hi-w->lo >= (128ull<<20), tiny=im->L.size<=4096;
                     probe->calls++;
-                    probe->wide+=w->hi-w->lo >= (128ull<<20);
-                    probe->tiny+=im->L.size<=4096;
+                    probe->wide+=wide;
+                    probe->tiny+=tiny;
+                    probe->both+=wide && tiny;
                 }
                 g_gw_late++; if (g_gw_late <= 8 || !(g_gw_late & (g_gw_late - 1))) VLOG("textures re-uploaded after a GPU write into their storage: %llu (uploads that applied pending GPU writes: %llu; pages raw global memory stores wrote: %llu)", (unsigned long long)g_gw_late, (unsigned long long)g_gw_over, (unsigned long long)g_gml_pages);
                 if (g_gw_late <= 8) VLOG("texture serial %llu %ux%u format %#x: a GPU write into its storage (%s %#llx+%#llx) is done, re-uploaded", (unsigned long long)im->serial, im->w, im->h, im->d.format,
