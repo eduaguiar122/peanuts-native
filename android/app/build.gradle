@@ -730,6 +730,8 @@ if (nxPackEngine == 'native') {
             include 'dm/peanuts/mods/*.py'   // PEANUTS: the shaders a files mod brings (mod_shaders.py, dev.peanuts.mods.ModShaders)
             include 'dm/tools/rewriter_equiv/*'   // earlier rewriter files of identical output: their pack keys still count (pack_android.py EQUIV, RewriteKey)
             include 'dm/tools/sdk_patches.tsv'   // the SDK cuts as data, which sdk_patches.py reads; the rewrite key hashes the module's rows of it (RewriteKey.sdkRows)
+            // Keep offline audit reports out of the packer digest when updating a diagnostic APK.
+            exclude 'dm/games/01002B00111A2000/tdk-dev12.json', 'dm/games/01002B00111A2000/tdk-dev12.md'
             nxGames.each { include nxKits == 'remote' ? "dm/games/$it/game.tsv" : "dm/games/$it/**" }   // the profile of each game the APK runs // PEANUTS: remote: its game.tsv only (PackCheck), the rest comes with its build kit
             // PEANUTS: the phone packer needs neither the development notes nor the host's prewarm seeds (assets/profiles or compiled into the host).
             exclude 'dm/games/*/README.md', 'dm/games/*/vk_prewarm.bin', 'dm/games/*/vk_programs.bin', 'dm/games/*/pc_build.tsv'   // PEANUTS: vk_programs.bin (the .programs asset, below)
