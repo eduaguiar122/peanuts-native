@@ -23,7 +23,8 @@ static inline int td_next(td_window *w, uint64_t frame, unsigned request) {
 }
 typedef struct { unsigned w,h,fmt,colors,draws; uint64_t shader; } td_pass;
 static inline unsigned td_score(td_pass p) {
-    if (!p.draws || p.w<128 || p.h<72 || p.w==p.h) return 0;
+    // Square and portrait targets are shadow or cube faces, never the landscape scene.
+    if (!p.draws || p.w<128 || p.h<72 || p.w<=p.h) return 0;
     // Favor scene prepasses over G-buffer draws, leaving the latter as fallback.
     unsigned s=p.draws>256?256:p.draws;
     if (p.w>p.h && p.w<3*p.h) s+=120;

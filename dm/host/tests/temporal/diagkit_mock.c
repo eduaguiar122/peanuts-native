@@ -143,6 +143,11 @@ int main(int argc, char **argv){
         assert(!td_next(&window,i+1,2));
     }
     assert(td_next(&window,TD_FRAMES+2,2) && window.phase==2 && window.step==0);
+    // A portrait depth-only pass (a shadow map) must never outrank the scene
+    // prepass: with 150 draws against 30 the two used to tie at 550.
+    td_pass shadow={1024,2048,124,0,150},scene={1440,810,129,0,30};
+    assert(!td_score(shadow) && td_score(scene)==550);
+    assert(!td_score((td_pass){2048,2048,124,0,150}) && td_score((td_pass){4096,1024,124,0,6})>0);
     int negative=argc>1 && !strcmp(argv[1],"negative");
     vka_img a={.img=(VkImage)1,.serial=12,.d={1440,810},.samples=1,.depth=1,.layers=1,.usage=1,.aspect=1,.w=1440,.h=810,.f={37}};
     vka_img *images[9]={&a};uint32_t zeros[9]={0};
