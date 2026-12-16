@@ -1,0 +1,3 @@
+be0dfafb32becf17b76dca912c671b20af1c4f76e3e331960193f8c86b742c38  TDK-dev13-offline.zip
+ae8cab0ffcc9cd6b9b065bea357ea90a8e72de575e5e4ecf173bc2aaa93631ee  TDK-dev13-Android.html
+27d2c9eafd4b126e0fe8c639e6455981aeba16b41b6dc7fb2347350d3b776956  Peanuts-0.2.1-dev13.apk
