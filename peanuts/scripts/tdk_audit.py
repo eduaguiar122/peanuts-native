@@ -339,6 +339,89 @@ def summarize(phase, events, output, schema=6):
     return result
 
 
+def sgsr_summary(events, witnesses):
+    """Validate only the diagnostic output. Replay intervals are not display timestamps."""
+    import math
+    frames = defaultdict(lambda: defaultdict(list))
+    for kind, row in events:
+        frames[int(row["f"])][kind].append(row)
+    def stats(values):
+        if not values:
+            return None
+        values = sorted(values)
+        return dict(n=len(values), p50=values[math.ceil(.5*len(values))-1],
+                    p95=values[math.ceil(.95*len(values))-1], maximum=values[-1])
+    intervals, samples, gates = [], defaultdict(list), Counter()
+    deltas, peaks, clips = [], [], []
+    previous_ns = previous_id = None
+    last = None
+    counts = Counter()
+    weights = 0.
+    for f, data in sorted(frames.items()):
+        if len(data["frame"]) == 1:
+            ns = int(data["frame"][0]["ns"])
+            if previous_id == f-1 and ns > previous_ns:
+                intervals.append((ns-previous_ns)/1e6)
+            previous_ns, previous_id = ns, f
+        if not data["motion"] and not data["sgsr"]:
+            continue
+        if len(data["motion"]) != 1 or len(data["sgsr"]) != 1:
+            gates["unpaired"] += 1
+            continue
+        r = data["sgsr"][0]
+        if r["gate"] != "ok":
+            gates[r["gate"]] += 1
+            continue
+        if f not in witnesses or len(data["pose"]) != 1 or data["motion"][0]["gate"] != "ok":
+            gates["unverified_motion"] += 1
+            continue
+        pose = data["pose"][0]
+        producer, reader, base, hud = (int(r[k]) for k in ("producer","reader","composite","hud"))
+        if (pose["rect"]!="1440x810" or r["out"]!="1920x1080" or r["jitter"]!="zero"
+                or not int(pose["last_write"]) < producer < reader < base < hud or reader!=producer+1
+                or not any(int(h["p"])==hud and h["area"]==r["out"] and h["discard"]=="0"
+                           and h["start"]==h["first"] and h["other_after"]=="0" for h in data["hud"])):
+            gates["order"] += 1
+            continue
+        if data["pass"]:
+            path = {}
+            flat = [(k,row) for k,row in events if int(row["f"])==f]
+            writer = [x for x in data["pass"] if int(x["p"])==producer]
+            if (candidate_chain(flat,pose["rect"],r["out"],path)!="observed" or path["scene"]!=producer
+                    or path["base"]!=base or path["overlays"][0]!=hud or len(writer)!=1
+                    or writer[0].get("C0","").split("/")[:3]!=[r["src"],r["gen"],"122"]):
+                gates["graph_mismatch"] += 1
+                continue
+            counts["graph_matches"] += 1
+        n,bad,reject,used,reset,timed = (int(r[k]) for k in ("grid","bad","reject","used","reset","timed"))
+        weight = float(r["history"])
+        dy, peak, clip = (float(r[k]) for k in ("delta_y","peak_y","clip"))
+        times = [float(r[k+"_us"])/1000 for k in ("convert","activate","upscale")]
+        source = int(r["src"]), int(r["gen"])
+        if (n!=144 or bad or min(reject,used)<0 or reject+used>n or reset not in (0,1)
+                or timed not in (0,1) or min(source)<=0 or not 0<=float(r["luma"])<=1
+                or not 0<=dy<=peak or not math.isfinite(peak) or not 0<=clip<=1 or (reset and peak)
+                or not 0<=weight<=used/n+1e-6 or bool(weight)!=bool(used)
+                or not all(math.isfinite(t) and t>=0 for t in times) or (not timed and any(times))
+                or (used and reset) or (not reset and last!=(f-1, source))):
+            gates["inconsistent"] += 1
+            continue
+        last = f, source
+        gates["ok"] += 1
+        counts.update(points=n,rejected=reject,used=used,resets=reset,accumulated_frames=int(used>0))
+        weights += weight*n
+        deltas.append(dy)
+        peaks.append(peak)
+        clips.append(clip)
+        if timed:
+            for k,t in zip(("convert","activate","upscale","total"),times+[sum(times)]):
+                samples[k].append(t)
+    return dict(gates=gates, counts=counts, mean_history=weights/counts["points"] if counts["points"] else None,
+                delta_y=stats(deltas), peak_y=stats(peaks), clip=stats(clips),
+                gpu_ms={k:stats(v) for k,v in samples.items()}, replay_interval_ms=stats(intervals),
+                panel_target_hz=60, base_target_fps=30, base_budget_ms=1000/30, private_output=True)
+
+
 def audit(archive, log, output):
     meta, events = load(archive)
     if meta.get("temporal_schema") not in (6,7,8) or meta.get("truncated") or meta.get("malformed"):
@@ -359,6 +442,12 @@ def audit(archive, log, output):
                 or phase["recorded_without_callback"] or phase["poses"]!=slots):
             raise ValueError(f"Incomplete frame records in phase {i}")
         phases[i] = summarize(phase,groups[i],output,meta["temporal_schema"])
+        if meta["metadata"].get("sgsr_output")=="private" or any(k=="sgsr" for k,_ in groups[i]):
+            sg = sgsr_summary(groups[i], phase["camera_motion"]["witnesses"])
+            phases[i]["sgsr"] = sg
+            if (sum(sg["gates"].values())!=63 or not sg["counts"]["accumulated_frames"]
+                    or set(sg["gates"])-{"ok","view","viewport"}):
+                report["coverage_issues"].append(f"sgsr_{i}")
         if slots==64:
             graph=sorted(int(r["step"]) for k,r in groups[i] if k=="frame" and r["graph"]=="1")
             begins=[r for k,r in groups[i] if k=="begin"]

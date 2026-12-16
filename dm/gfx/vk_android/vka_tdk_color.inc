@@ -37,7 +37,7 @@ static void tc_begin(vka_img *const images[9],const uint32_t levels[9],const uin
             memmove(tc.tail,tc.tail+1,sizeof tc.tail-sizeof tc.tail[0]);
             tc.tail[TC_TAIL-1]=td.passes;
         }
-        if (!td.graph) continue;
+        if (!td.graph && (i || R.cf[i]!=VK_FORMAT_B10G11R11_UFLOAT_PACK32)) continue;
         tc.views[i]=(tc_sample){tdw.frame,im->serial,0,tdw.phase,td.passes,i,bases[i],im->pose_generation,
             im->w,im->h,R.cf[i],im->img,NULL};
     }

@@ -27,6 +27,28 @@ def fixture():
 
 
 class TestAudit(unittest.TestCase):
+    def test_sgsr(self):
+        events=[]
+        for f in (3,4):
+            for k,r in (("motion",dict(gate="ok")),("pose",dict(rect="1440x810",last_write="20")),
+                        ("hud",dict(p="55",area="1920x1080",discard="0",first="2",start="2",other_after="0")),
+                        ("sgsr",dict(producer=50,reader=51,composite=53,hud=55,gate="ok",src=11,gen=12,
+                                     jitter="zero",out="1920x1080",grid=144,bad=0,reject=30,used=0 if f==3 else 100,
+                                     reset=int(f==3),timed=1,history=0 if f==3 else .4,luma=.2,
+                                     delta_y=0,peak_y=0,clip=.3,convert_us=250,activate_us=500,upscale_us=1250))):
+                events.append((k,dict(r,f=f)))
+        def check(rows=events):
+            return audit.sgsr_summary(rows,{3,4})
+        self.assertEqual(check()["gates"],{"ok":2})
+        self.assertEqual(check()["gpu_ms"]["total"]["p95"],2)
+        self.assertEqual(check()["counts"]["accumulated_frames"],1)
+        self.assertEqual(check(events+[events[-1]])["gates"]["unpaired"],1)
+        self.assertEqual(check(events[4:])["gates"]["inconsistent"],1)
+        for k,v in (("history","nan"),("used",115),("reset",1),("timed",0),("gen",15),("grid",143)):
+            self.assertEqual(check(events[:-1]+[("sgsr",dict(events[-1][1],**{k:v}))])["gates"]["inconsistent"],1)
+        self.assertEqual(audit.sgsr_summary(events,set())["gates"]["unverified_motion"],2)
+
+
     def chain(self, events):
         return audit.candidate_chain(events,"800x450","1600x900")
 

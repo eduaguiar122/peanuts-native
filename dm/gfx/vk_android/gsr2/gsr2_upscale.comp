@@ -17,6 +17,9 @@ layout(set = 0, binding = 1) uniform highp sampler2D MotionDepthClipAlphaBuffer;
 layout(set = 0, binding = 2) uniform highp sampler2D YCoCgColor;
 layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D HistoryOutput;
 layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D SceneColorOutput;
+#ifdef TDK_SGSR
+layout(std430, binding = 7) writeonly buffer ProbeRing { uint samples[]; };
+#endif
 layout(push_constant) uniform P {
     vec2 renderSize; vec2 outputSize; vec2 renderSizeRcp; vec2 outputSizeRcp; vec2 jitterOffset; vec2 scaleRatio;
     float minLerpContribution; float reset; int tm; int tap9; float hmin; float motw; float boxtol; float boxmotw; float hscale;
@@ -69,6 +72,11 @@ void main()
     float motramp = clamp((motion_viewport_len - params.mlo) * params.mrcp, 0.0, 1.0);
     if (params.hcr == 1.0) HistoryColor = HCR(PrevUV);                                                       // Catmull-Rom history everywhere
     else if (params.hcr == 2.0 && motramp > 0.0) HistoryColor = mix(HistoryColor, HCR(PrevUV), motramp);    // only along the motion ramp (still / slow: bilinear)
+#ifdef TDK_SGSR
+    // The binary veto is per frame. Do not propagate it in History.w.
+    float veto = alphamask;
+    alphamask = 0.0;
+#endif
     float Wfactor = max(clamp(abs(History.w), 0.0, 1.0), alphamask);
     vec4 Upsampledcw = vec4(0.0);
     float kernelfactor = clamp(Wfactor + params.reset, 0.0, 1.0);
@@ -125,8 +133,24 @@ void main()
     basealpha *= mix(params.hscale, params.hsmov, motramp);
     float alphasum = max(EPSILON, basealpha + Upsampledcw.w);
     float alpha = clamp(Upsampledcw.w / alphasum + params.reset, 0.0, 1.0);
+#ifdef TDK_SGSR
+    if (veto > 0.5 || params.reset != 0.0) alpha=1.0;
+    float beforeY = Upsampledcw.x;
+    float diagnostic = veto > 1.5 ? -2.0 : veto > 0.5 ? -1.0 : 1.0-alpha;
+#else
+#define diagnostic 0.0
+#endif
     Upsampledcw.xyz = mix(HistoryColor, Upsampledcw.xyz, alpha);
+#ifdef TDK_SGSR
+    // Same 16x9 output grid as the RGBA16F readback. Compare before/after
+    // the temporal blend, independent of the later output clamp.
+    if (all(equal(gid % 120, ivec2(60)))) {
+        uint j=uint(params.pad3[0])+2u*uint((gid.y/120)*16+gid.x/120);
+        samples[j]=packHalf2x16(vec2(abs(Upsampledcw.x-beforeY),depthfactor));
+        samples[j+1]=0x5a000000u | j;
+    }
+#endif
     imageStore(HistoryOutput, gid, vec4(Upsampledcw.xyz, Wfactor));
     float x_z = Upsampledcw.x - Upsampledcw.z;
-    imageStore(SceneColorOutput, gid, vec4(clamp(vec3(x_z + Upsampledcw.y, Upsampledcw.x + Upsampledcw.z, x_z - Upsampledcw.y), 0.0, 1.0), 0.0));
+    imageStore(SceneColorOutput, gid, vec4(clamp(vec3(x_z + Upsampledcw.y, Upsampledcw.x + Upsampledcw.z, x_z - Upsampledcw.y), 0.0, 1.0), diagnostic));
 }

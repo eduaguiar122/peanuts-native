@@ -18,6 +18,14 @@ typedef struct {unsigned what,desc,binding,flags;uint64_t addr,size;int tid; uns
 typedef struct {uint64_t serial;unsigned w,h,format;}vka_rs_input;
 typedef struct {uint64_t serial; uint32_t generation,storage,format,aspect,mip,levels,layer,layers,w,h;}vka_tdk_view;
 static int vka_tex_tdk_view(int id,VkImageView view,vka_tdk_view *x) {
+    if (id==21 && view==(VkImageView)4) {
+        *x=(vka_tdk_view){21,91,122,122,1,0,1,0,1,1440,810};
+        return 1;
+    }
+    if (id==22 && view==(VkImageView)4) {
+        *x=(vka_tdk_view){22,92,37,43,1,0,1,0,1,1920,1080};
+        return 1;
+    }
     if (id!=12 || view!=(VkImageView)4) return 0;
     *x=(vka_tdk_view){12,77,37,43,1,0,1,0,1,1440,810};
     return 1;
@@ -119,7 +127,13 @@ static void tv_dispatch(VkCommandBuffer cb,const tv_push *pc) {
 }
 #endif
 #include "vka_diagkit.inc"
+#ifdef TD_TEST_MOTION
+#include "test_sgsr_chain.inc"
+#endif
 int main(int argc, char **argv){
+#ifdef TD_TEST_MOTION
+    test_sgsr_chain();
+#endif
     td_window window={0};
     assert(td_next(&window,1,1));
     for(unsigned i=1;i<=TD_FRAMES;i++) {

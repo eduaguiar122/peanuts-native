@@ -32,6 +32,7 @@ static void tv_report(const td_snapshot *,const td_snapshot *,unsigned,const tv_
 #if defined(__ANDROID__) || defined(TD_TEST_MOTION)
 #ifndef TD_TEST_MOTION
 #include "vka_tdk_motion_gpu.inc"
+#include "vka_tdk_sgsr.inc"
 #endif
 static void tv_invalidate_push(void);
 // Replay owns the depth ring. Fence callbacks publish immutable camera votes.
@@ -57,9 +58,22 @@ static void tv_record(td_snapshot *s,unsigned idx) {
 static void tv_done(void *arg) {
     tv_result *r=arg;
     unsigned i=(unsigned)(r-tv_results);
+#ifdef __ANDROID__
+    ts_report(i,r->reason);
+#endif
     tv_report(&td_queue[i-1],&td_queue[i],r->common,r);
 }
 static void tv_commit(uint64_t fence,int submitted) {
+#ifdef __ANDROID__
+    if (submitted && tv_next==TD_COUNT && ts_gpu.state==1) {
+        ts_gpu.state=-1;
+        vka_after(fence,ts_release_images,NULL);
+    }
+    if (!submitted && tv_sent<tv_queued) {
+        ts_last=0;
+        if (ts_gpu.state) ts_gpu.state=-1;
+    }
+#endif
     while (tv_sent<tv_queued) {
         tv_result *r=&tv_results[tv_pending[tv_sent++]];
         if (submitted) vka_after(fence,tv_done,r);
@@ -107,6 +121,9 @@ static void tv_pump(void) {
         vk.vkCmdPipelineBarrier(g_cb,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,
             1,&host,0,NULL,0,NULL);
         vka_barrier(g_cb);
+#ifdef __ANDROID__
+        ts_run(i,&pc);
+#endif
         r->sample=tv_gpu.store.ptr+4ull*pc.sample_base;
         r->stamp=pc.stamp;
         tv_pending[tv_queued++]=i;

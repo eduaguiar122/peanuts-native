@@ -50,8 +50,8 @@ static struct {
 } td;
 
 #include "vka_tdk_modules.inc"
-#include "vka_tdk_motion.inc"
 #include "vka_tdk_color.inc"
+#include "vka_tdk_motion.inc"
 #include "vka_tdk_graph.inc"
 static void td_finish(void) {
     // Last copy may belong to an earlier submit or to a still-open command buffer.
@@ -85,8 +85,13 @@ static int td_tick(void) {
     tc_frame();
     td.start=td_time();
     if (!tdw.step) {
-        TDLOG("begin","schema=8 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u",TD_FRAMES,TD_SIZE*TD_COUNT,
-            V.props.apiVersion,V.props.driverVersion,V.props.vendorID,V.props.deviceID);
+#ifdef __ANDROID__
+        const int sgsr=1;
+#else
+        const int sgsr=0;
+#endif
+        TDLOG("begin","schema=8 slots=%u bytes=%u api=%u driver=%u vendor=%u device=%u sgsr=%d",TD_FRAMES,TD_SIZE*TD_COUNT,
+            V.props.apiVersion,V.props.driverVersion,V.props.vendorID,V.props.deviceID,sgsr);
     } else { td.target=profile; td.score=td_score(profile); }
     return 1;
 }
@@ -237,6 +242,9 @@ static void td_draw(const vka_dstate *d,vka_shader *const sh[VKA_NSTAGE],const p
     if (sh[1] && !d->ds.dt && R.area.extent.width>=640 && count<=6)
         tm_observe(sh[1],1);
     int test=R.df && d->ds.dt, write=test && d->ds.dw, blend=d->color.blend_en&1;
+#ifdef __ANDROID__
+    ts_draw(sh[1] && !test && !write && !blend && !indirect && (count==3 || count==6));
+#endif
     if (td.graph && td.passes<=128 && td.changes<5 && sh[1] &&
         (!td.changes || td.last_fs!=fs || td.last_state!=(unsigned)(blend+test*2+write*4))) {
         td.last_fs=fs; td.last_state=blend+test*2+write*4; td.changes++;
@@ -322,6 +330,9 @@ static void td_end(void) {
     }
     if (td.graph && td.passes<=128)
         TDLOG("close","p=%u discard=%u depth_update=%u storage=%u zwrite=%u",td.passes,(unsigned)R.c_dc,!!R.dwrote,!!R.swrite,!!td_zwrite);
+#ifdef __ANDROID__
+    ts_end();
+#endif
     tc_end();
     if (td.same_image && !td.matching && td_zwrite)
         td_queue[td_used-1].discontinuity=1;

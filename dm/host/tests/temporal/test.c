@@ -14,7 +14,7 @@ static VkPhysicalDevice gpu;
 static VkCommandBuffer cb;
 static VkImage img[N];
 static VkImageView view[N];
-static VkDeviceMemory mem[N+2];
+static VkDeviceMemory mem[N+3];
 static VkSampler sampler[2];
 static VkPipeline pipelines[4];
 static VkPipelineLayout pl;
@@ -62,6 +62,7 @@ static void run(int k,const int ids[6],const void *pc) {
     barrier();
 }
 #include "test_motion.inc"
+#include "test_sgsr.inc"
 int main(void) {
     VkInstance inst; V(vkCreateInstance(&(VkInstanceCreateInfo){K(INSTANCE_CREATE_INFO)},NULL,&inst));
     uint32_t n=1; VkResult e=vkEnumeratePhysicalDevices(inst,&n,&gpu); assert(n && (e==VK_SUCCESS || e==VK_INCOMPLETE));
@@ -159,9 +160,11 @@ int main(void) {
     VkMemoryBarrier host={K(MEMORY_BARRIER),.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT,.dstAccessMask=VK_ACCESS_HOST_READ_BIT};
     vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&host,0,NULL,0,NULL);
     motion_record();
+    if (use_field) sgsr_record(qi);
     V(vkEndCommandBuffer(cb));
     V(vkQueueSubmit(queue,1,&(VkSubmitInfo){K(SUBMIT_INFO),.commandBufferCount=1,.pCommandBuffers=&cb},VK_NULL_HANDLE));
     V(vkQueueWaitIdle(queue));
+    if (use_field) sgsr_check();
     motion_check();
     // Optional RGBA16F output for reproducibility on the same driver/compiler.
     const char *dump=getenv("TEMPORAL_TEST_OUTPUT");

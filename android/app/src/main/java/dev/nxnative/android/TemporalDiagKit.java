@@ -24,9 +24,9 @@ final class TemporalDiagKit {
         if(active) dialog.setMessage("Captura em andamento. Volte ao jogo e aguarde as quatro fases.");
         else if(exporting) dialog.setMessage("Preparando o ZIP…");
         else {
-            dialog.setMessage((sent==0?"Teste de cor, profundidade e HUD. Alvo de saída 1920×1080. Use o pack existente. Mantenha a escala da coleta anterior e use 30 FPS. Desative a geração de quadros. Siga os quatro avisos por cerca de 40 segundos. Mantenha o jogo em primeiro plano.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
-                "\n\nO ZIP inclui vínculos Vulkan, dados do aparelho, hashes e análise dos módulos SPIR-V de base, estatísticas, amostras esparsas de cor, profundidade e movimento e matrizes candidatas. Sem imagens completas, saves ou memória bruta.");
-            if(sent<4) dialog.setPositiveButton(sent==0?"Iniciar":"Continuar",(d,w)->start(a,id));
+            dialog.setMessage((sent==0?"Teste SGSR2 em saída privada de 1920×1080. A tela mantém a imagem do jogo. Use o pack atual, escala 1×, painel a 60 Hz e limite de 30 FPS, sem geração de quadros. A carga da GPU aumenta durante o teste. Em jogo, mantenha o HUD visível e siga os quatro avisos até a conclusão.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
+                "\n\nO ZIP inclui vínculos Vulkan, dados do aparelho, hashes e análise dos módulos SPIR-V de base, tempos da GPU quando disponíveis, estatísticas de histórico, amostras esparsas de cor, profundidade e movimento e matrizes candidatas. Sem imagens completas, saves ou memória bruta.");
+            if(sent<4) dialog.setPositiveButton(sent==0?"Iniciar SGSR2":"Continuar",(d,w)->start(a,id));
             if(sent>0) dialog.setNeutralButton("Compartilhar ZIP",(d,w)->share(a,id));
         }
         dialog.setNegativeButton("Voltar",null).show();
@@ -61,7 +61,7 @@ final class TemporalDiagKit {
             boolean done=ready;
             ui.post(()->{
                 if(!active || phase!=sent) return;
-                if(!done && attempts<8) {
+                if(!done && attempts<16) {
                     ui.postDelayed(()->awaitPhase(a,phase,attempts+1),1000);
                     return;
                 }
@@ -79,6 +79,7 @@ final class TemporalDiagKit {
                 Map<String,String> meta=new LinkedHashMap<>();
                 meta.put("title_id",id); meta.put("device",Build.MODEL); meta.put("api",Integer.toString(Build.VERSION.SDK_INT));
                 meta.put("app",BuildConfig.VERSION_NAME); meta.put("commit",BuildConfig.NX_COMMIT);
+                meta.put("sgsr_output","private");
                 meta.put("chain",BuildConfig.NX_DMSH_VK_CHAIN); meta.put("scale","1");
                 String status=TemporalArchive.write(session,file,meta);
                 ui.post(()->{

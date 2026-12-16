@@ -2,10 +2,13 @@
 // Fixed synthetic depth, including a disoccluded sample and an undefined one.
 enum { TD_COUNT=256, TV_W=1440, TV_H=810 };
 typedef struct { VkBuffer buf; uint8_t *ptr; VkDeviceSize off; } vka_span;
-static struct {VkPhysicalDeviceProperties props; VkDevice dev;} V;
+static struct {VkPhysicalDeviceProperties props; VkDevice dev; VkPhysicalDevice pd; unsigned qf;} V;
 #define TV_FUNCS(X) X(vkCreateDescriptorSetLayout) X(vkCreatePipelineLayout) X(vkCreateShaderModule) \
     X(vkCreateComputePipelines) X(vkDestroyShaderModule) X(vkCreateDescriptorPool) X(vkAllocateDescriptorSets) \
-    X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) X(vkCmdDispatch)
+    X(vkUpdateDescriptorSets) X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) X(vkCmdDispatch) \
+    X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetDeviceProcAddr) X(vkGetPhysicalDeviceFormatProperties) \
+    X(vkCreateImage) X(vkGetImageMemoryRequirements) X(vkAllocateMemory) X(vkBindImageMemory) X(vkCreateImageView) \
+    X(vkDestroyImageView) X(vkDestroyImage) X(vkFreeMemory) X(vkCreateSampler) X(vkCmdClearColorImage) X(vkCmdCopyImageToBuffer) X(vkCmdPipelineBarrier)
 #define TV_PTR(f) PFN_##f f;
 #define TV_FN(f) f,
 static struct {TV_FUNCS(TV_PTR)} vk={TV_FUNCS(TV_FN)};

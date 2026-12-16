@@ -24,7 +24,8 @@ final class TemporalArchive {
             in.readFully(buf);
             String tail=new String(buf,StandardCharsets.ISO_8859_1);
             String key=" phase="+phase+" f=";
-            int frames=0, poses=0, motion=0;
+            int frames=0, poses=0, motion=0, sgsr=0;
+            boolean expected=false;
             for(int start=0,stop; start<n; start=stop+1) {
                 int tag=tail.indexOf("[vk] tdk: ",start);
                 if(tag<0) break;
@@ -34,9 +35,11 @@ final class TemporalArchive {
                 if(!line.contains(key)) continue;
                 if(line.startsWith("[vk] tdk: frame ")) frames++;
                 if(line.startsWith("[vk] tdk: pose ")) poses++;
+                if(line.startsWith("[vk] tdk: begin ") && line.contains(" sgsr=1")) expected=true;
+                if(line.startsWith("[vk] tdk: sgsr ")) sgsr++;
                 if(line.startsWith("[vk] tdk: motion ")) motion++;
             }
-            return frames==65 && poses==64 && motion==63;
+            return frames==65 && poses==64 && motion==63 && (!expected || sgsr==63);
         }
     }
 
@@ -73,6 +76,7 @@ final class TemporalArchive {
         Map<String,Integer> counters=new TreeMap<>();
         int[] frames=new int[5], poses=new int[5];
         int[] captured=new int[5];
+        int sgsr=0, accumulated=0;
         int colors=0, spans=0, records=0, bad=0, fieldsOk=0, witnessRows=0, expectedRows=0; boolean capped=false;
         StringBuilder trace=new StringBuilder("{\"traceEvents\":[");
         File tmp=File.createTempFile("tdk-",".part",target.getParentFile());
@@ -107,6 +111,10 @@ final class TemporalArchive {
                     bytes+=data.length; records++; out.write(data); sha.update(data);
                     counters.merge(kind,1,Integer::sum);
                     if(kind.equals("pose") && "1".equals(fields.get("consensus"))) poses[phase]++;
+                    if(kind.equals("sgsr") && "ok".equals(fields.get("gate"))) {
+                        sgsr++;
+                        if(number(fields,"used")>0) accumulated++;
+                    }
                     if(kind.equals("motion") && "ok".equals(fields.get("gate"))) {
                         fieldsOk++;
                         long count=number(fields,"rows");
@@ -137,6 +145,14 @@ final class TemporalArchive {
                 boolean partial=colors==0 || spans!=256 || bad>0 || capped || expectedRows!=witnessRows || fieldsOk!=252;
                 for(int phase=1;phase<=4;phase++)
                     partial|=frames[phase]!=65 || captured[phase]!=64 || poses[phase]!=64;
+                if (meta.containsKey("sgsr_output") || counters.containsKey("sgsr")) {
+                    partial|=counters.getOrDefault("sgsr",0)!=252 || accumulated==0;
+                    meta.put("sgsr_output","private");
+                    meta.put("sgsr_ok",Integer.toString(sgsr));
+                    meta.put("sgsr_accumulated",Integer.toString(accumulated));
+                    meta.put("target_panel_hz","60");
+                    meta.put("target_render_fps","30");
+                }
                 meta.put("capture_status",partial?"partial":"recorded");
                 put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":8,\"metadata\":"+object(meta)+
                     ",\"records\":"+records+",\"malformed\":"+bad+",\"truncated\":"+capped+
@@ -144,7 +160,7 @@ final class TemporalArchive {
             }
             if(tmp.length()>LIMIT || !tmp.renameTo(target)) throw new IOException("Falha ao gravar o ZIP");
         } finally { tmp.delete(); }
-        return spans+"/256 comparações de Z · "+colors+" grades RGB · "+fieldsOk+"/252 pares de movimento"+
+        return "SGSR2 "+sgsr+"/252 · histórico em "+accumulated+" · "+spans+"/256 comparações de Z · "+colors+" grades RGB · "+fieldsOk+"/252 pares de movimento"+
             ("partial".equals(meta.get("capture_status"))?" · captura parcial":"");
     }
 }
