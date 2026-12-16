@@ -160,7 +160,7 @@ final class TemporalArchive {
             }
             if(tmp.length()>LIMIT || !tmp.renameTo(target)) throw new IOException("Falha ao gravar o ZIP");
         } finally { tmp.delete(); }
-        return "SGSR2 "+sgsr+"/252 · histórico em "+accumulated+" · "+spans+"/256 comparações de Z · "+colors+" grades RGB · "+fieldsOk+"/252 pares de movimento"+
+        return ("motion".equals(meta.get("test_mode"))?"B · Movimento · ":"SGSR2 "+sgsr+"/252 · histórico em "+accumulated+" · ")+spans+"/256 comparações de Z · "+colors+" grades RGB · "+fieldsOk+"/252 pares de movimento"+
             ("partial".equals(meta.get("capture_status"))?" · captura parcial":"");
     }
 }

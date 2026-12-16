@@ -16,7 +16,7 @@ final class TemporalDiagKit {
     private static final Handler ui=new Handler(Looper.getMainLooper());
     private static final String[] steps={"Câmera parada","Gire a câmera devagar, também na vertical","Mova o personagem com a câmera fixa","Combate com HUD"};
     private static int sent;
-    private static boolean active, exporting;
+    private static boolean active, exporting, motionOnly;
     private static File session;
     private static void show(GameActivity a,String s) {Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
     static void open(GameActivity a,String id) {
@@ -24,17 +24,23 @@ final class TemporalDiagKit {
         if(active) dialog.setMessage("Captura em andamento. Volte ao jogo e aguarde as quatro fases.");
         else if(exporting) dialog.setMessage("Preparando o ZIP…");
         else {
-            dialog.setMessage((sent==0?"Teste SGSR2 em saída privada de 1920×1080. A tela mantém a imagem do jogo. Use o pack atual, escala 1×, painel a 60 Hz e limite de 30 FPS, sem geração de quadros. A carga da GPU aumenta durante o teste. Em jogo, mantenha o HUD visível e siga os quatro avisos até a conclusão.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
-                "\n\nO ZIP inclui vínculos Vulkan, dados do aparelho, hashes e análise dos módulos SPIR-V de base, tempos da GPU quando disponíveis, estatísticas de histórico, amostras esparsas de cor, profundidade e movimento e matrizes candidatas. Sem imagens completas, saves ou memória bruta.");
-            if(sent<4) dialog.setPositiveButton(sent==0?"Iniciar SGSR2":"Continuar",(d,w)->start(a,id));
-            if(sent>0) dialog.setNeutralButton("Compartilhar ZIP",(d,w)->share(a,id));
+            if(sent==0) {
+                dialog.setMessage("A · Referência — jogue 15 s antes de iniciar. Mantenha 810p → 1080p, 30 FPS, painel a 60 Hz e geração de quadros desligada.\n\nB · Movimento — coleta sem reconstrução.\nC · SGSR2 — mesma coleta e teste em saída privada. A tela mantém a imagem do jogo.\n\nEscolha um modo por execução. Siga os quatro avisos com o HUD visível. O ZIP contém dados do aparelho, matrizes, amostras e tempos. Guarde também o log.");
+                dialog.setNeutralButton("B · Movimento",(d,w)->start(a,id,true));
+                dialog.setPositiveButton("C · SGSR2",(d,w)->start(a,id,false));
+            } else {
+                dialog.setMessage((motionOnly?"B · Movimento":"C · SGSR2")+" · Fases solicitadas "+sent+" de 4. Para trocar de modo, encerre e abra o jogo.");
+                if(sent<4) dialog.setPositiveButton("Continuar",(d,w)->start(a,id,motionOnly));
+                dialog.setNeutralButton("Compartilhar ZIP",(d,w)->share(a,id));
+            }
         }
         dialog.setNegativeButton("Voltar",null).show();
     }
-    private static void start(GameActivity a,String id) {
+    private static void start(GameActivity a,String id,boolean control) {
         if(active || sent>=4) return;
         if(session==null) session=LogProvider.newest(a,id);
         if(session==null || !a.live()) {show(a,"Log ou controle ao vivo indisponível.");return;}
+        motionOnly=control;
         active=true;
         ui.postDelayed(()->next(a),550);
     }
@@ -43,7 +49,7 @@ final class TemporalDiagKit {
         if(sent==4) { active=false; show(a,"Abra Temporal DiagKit e escolha Compartilhar ZIP."); return; }
         show(a,(sent+1)+"/4 · "+steps[sent]);
         ui.postDelayed(()->{
-            if(a.isDestroyed() || !a.hasWindowFocus() || !a.temporalPhase(sent+1)) {
+            if(a.isDestroyed() || !a.hasWindowFocus() || !a.temporalPhase(sent+1,motionOnly)) {
                 active=false;
                 if(!a.isDestroyed()) show(a,"Captura interrompida. Abra o kit para continuar.");
                 return;
@@ -79,8 +85,11 @@ final class TemporalDiagKit {
                 Map<String,String> meta=new LinkedHashMap<>();
                 meta.put("title_id",id); meta.put("device",Build.MODEL); meta.put("api",Integer.toString(Build.VERSION.SDK_INT));
                 meta.put("app",BuildConfig.VERSION_NAME); meta.put("commit",BuildConfig.NX_COMMIT);
-                meta.put("sgsr_output","private");
-                meta.put("chain",BuildConfig.NX_DMSH_VK_CHAIN); meta.put("scale","1");
+                meta.put("test_mode",motionOnly?"motion":"sgsr");
+                if(!motionOnly) meta.put("sgsr_output","private");
+                meta.put("target_panel_hz","60");
+                meta.put("target_render_fps","30");
+                meta.put("chain",BuildConfig.NX_DMSH_VK_CHAIN); meta.put("scale","unknown");
                 String status=TemporalArchive.write(session,file,meta);
                 ui.post(()->{
                     exporting=false;

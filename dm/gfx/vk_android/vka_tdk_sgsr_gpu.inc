@@ -41,11 +41,38 @@ static void ts_clock(void) {
         if (!create(V.dev,&ci,NULL,&pool)) ts_gpu.queries=pool;
     }
 }
-static int ts_times(unsigned i,double us[3]) {
-    uint64_t t[4];
-    if (!ts_gpu.queries || ts_gpu.get(V.dev,ts_gpu.queries,4*i,4,sizeof t,t,8,VK_QUERY_RESULT_64_BIT)) return 0;
-    for (int k=0;k<3;k++) us[k]=((t[k+1]-t[k])&ts_gpu.mask)*(double)V.props.limits.timestampPeriod/1000.;
+// Commands and timestamps must reach the same command buffer in FIFO order.
+// Each pair has four unique queries for the lifetime of this session.
+typedef struct { VkCommandBuffer cb; VkQueryPool pool; unsigned query; } ts_mark;
+static void ts_write(const void *arg) {
+    const ts_mark *m=arg;
+    if (!(m->query%4)) ts_gpu.reset(m->cb,m->pool,m->query,4);
+    ts_gpu.write(m->cb,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,m->pool,m->query);
+}
+static void ts_stamp(VkCommandBuffer cb,unsigned query) {
+    if (!ts_gpu.queries) return;
+    ts_mark m={cb,ts_gpu.queries,query};
+    if (!vka_enc_call(ts_write,&m,sizeof m)) ts_write(&m);
+}
+static int ts_decode(const uint64_t t[4][2],uint64_t mask,double period,double us[3]) {
+    double delta[3],total=0;
+    for (int k=0;k<4;k++) if (!t[k][1]) return 0;
+    for (int k=0;k<3;k++) {
+        uint64_t ticks=(t[k+1][0]-t[k][0])&mask;
+        // Accept a real counter wrap, reject backwards and ambiguous intervals.
+        if (!ticks || ticks>mask/2) return 0;
+        delta[k]=ticks*period/1000.;
+        total+=delta[k];
+    }
+    if (!(total>0 && total<=1000000.)) return 0;
+    memcpy(us,delta,sizeof delta);
     return 1;
+}
+static int ts_times(unsigned i,double us[3]) {
+    uint64_t t[4][2];
+    if (!ts_gpu.queries || ts_gpu.get(V.dev,ts_gpu.queries,4*i,4,sizeof t,t,sizeof t[0],
+            VK_QUERY_RESULT_64_BIT|VK_QUERY_RESULT_WITH_AVAILABILITY_BIT)!=VK_SUCCESS) return 0;
+    return ts_decode(t,ts_gpu.mask,V.props.limits.timestampPeriod,us);
 }
 static VkImageSubresourceRange ts_range={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
 static int ts_image_new(ts_image *a,int large) {
@@ -162,17 +189,14 @@ static int ts_dispatch(VkCommandBuffer cb,unsigned i,const tv_push *pc,int reset
             1,1,{.1f,.05f,.03f,.30f,1.25f,2,1.f/6,1.25f,0,1,2,1,TS_RING+i*(TS_BYTES/4)+TS_GRID*2}};
     _Static_assert(TS_BUFFER/4 < (1<<24),"exact probe word index as float");
     _Static_assert(sizeof convert==128 && sizeof up==128,"SGSR2 push ABI");
-    if (ts_gpu.queries) {
-        ts_gpu.reset(cb,ts_gpu.queries,4*i,4);
-        ts_gpu.write(cb,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,ts_gpu.queries,4*i);
-    }
+    ts_stamp(cb,4*i);
     for (int k=0;k<3;k++) {
         vk.vkCmdBindPipeline(cb,VK_PIPELINE_BIND_POINT_COMPUTE,ts_gpu.pipe[k]);
         vk.vkCmdBindDescriptorSets(cb,VK_PIPELINE_BIND_POINT_COMPUTE,ts_gpu.layout,0,1,&ts_gpu.set[m][k],0,NULL);
         vk.vkCmdPushConstants(cb,ts_gpu.layout,VK_SHADER_STAGE_COMPUTE_BIT,0,128,k==2?(const void *)&up:(const void *)&convert);
         vk.vkCmdDispatch(cb,((k==2?TS_X:TS_W)+7)/8,((k==2?TS_Y:TS_H)+7)/8,1);
         vka_barrier(cb);
-        if (ts_gpu.queries) ts_gpu.write(cb,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,ts_gpu.queries,4*i+k+1);
+        ts_stamp(cb,4*i+k+1);
     }
     VkBufferImageCopy copy[TS_GRID];
     for (unsigned j=0;j<TS_GRID;j++) copy[j]=(VkBufferImageCopy){

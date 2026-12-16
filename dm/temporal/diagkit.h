@@ -6,6 +6,11 @@
 
 enum { TD_PHASES=4, TD_FRAMES=64, TD_PATCH=9, TD_POINTS=45 };
 typedef struct { uint64_t frame; unsigned phase, step, seen; } td_window;
+// The launcher sends the mode and phase atomically in a single control line.
+// 1..4 = private reconstruction (legacy), 11..14 = motion control.
+static inline unsigned td_phase(unsigned request) {
+    return request>10 && request<=10+TD_PHASES ? request-10 : request;
+}
 // One calibration frame followed by 64 samples per trigger. A replay frame,
 // not a display refresh or an interpolated present, advances the window.
 static inline int td_next(td_window *w, uint64_t frame, unsigned request) {

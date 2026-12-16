@@ -134,6 +134,8 @@ int main(int argc, char **argv){
 #ifdef TD_TEST_MOTION
     test_sgsr_chain();
 #endif
+    for (unsigned j=1;j<=4;j++) assert(td_phase(j)==j && td_phase(10+j)==j);
+    assert(!td_phase(0) && td_phase(10)>4 && td_phase(15)>4);
     td_window window={0};
     assert(td_next(&window,1,1));
     for(unsigned i=1;i<=TD_FRAMES;i++) {

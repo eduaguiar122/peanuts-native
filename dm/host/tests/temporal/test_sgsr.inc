@@ -11,6 +11,16 @@ static void vka_img_barrier(VkCommandBuffer cmd,VkImage image,VkImageAspectFlags
         .srcQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED,.dstAccessMask=VK_ACCESS_MEMORY_WRITE_BIT};
     vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,0,0,NULL,0,NULL,1,&im);
 }
+// Exercise both encoder paths, copying each argument before consuming it.
+static unsigned stamp_calls;
+static int vka_enc_call(void (*fn)(const void *),const void *arg,size_t n) {
+    if (!(stamp_calls++ & 1)) return 0;
+    uint64_t copy[8];
+    assert(n<=sizeof copy);
+    memcpy(copy,arg,n);
+    fn(copy);
+    return 1;
+}
 #define vka_barrier(c) barrier()
 #include "../../../gfx/vk_android/vka_tdk_sgsr_gpu.inc"
 #undef vka_barrier
@@ -43,6 +53,14 @@ static void sgsr_record(unsigned qi) {
     vkCmdPipelineBarrier(cb,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,1,&host,0,NULL,0,NULL);
 }
 static void sgsr_check(void) {
+    uint64_t times[4][2]={{254,1},{1,1},{5,1},{10,1}};
+    double us[3]={0};
+    assert(ts_decode(times,255,1000,us) && us[0]==3 && us[1]==4 && us[2]==5);
+    times[2][1]=0; assert(!ts_decode(times,255,1000,us));
+    times[2][1]=1; times[3][0]=4; assert(!ts_decode(times,255,1000,us));
+    times[3][0]=5; assert(!ts_decode(times,255,1000,us));
+    times[3][0]=10; assert(!ts_decode(times,255,1e9,us));
+    if (ts_gpu.queries) assert(stamp_calls==16);
     for (unsigned i=1;i<=4;i++) {
         unsigned rejected=0,used=0;
         double t[3]={0};

@@ -59,7 +59,7 @@ static void tv_done(void *arg) {
     tv_result *r=arg;
     unsigned i=(unsigned)(r-tv_results);
 #ifdef __ANDROID__
-    ts_report(i,r->reason);
+    if (td_sgsr) ts_report(i,r->reason);
 #endif
     tv_report(&td_queue[i-1],&td_queue[i],r->common,r);
 }
@@ -122,7 +122,7 @@ static void tv_pump(void) {
             1,&host,0,NULL,0,NULL);
         vka_barrier(g_cb);
 #ifdef __ANDROID__
-        ts_run(i,&pc);
+        if (td_sgsr) ts_run(i,&pc);
 #endif
         r->sample=tv_gpu.store.ptr+4ull*pc.sample_base;
         r->stamp=pc.stamp;

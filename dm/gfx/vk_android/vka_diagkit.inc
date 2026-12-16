@@ -34,6 +34,11 @@ static _Atomic unsigned char td_ready[TD_COUNT];
 static unsigned td_used, td_sent, td_sealed;
 static void td_publish(void);
 static td_window tdw;
+#ifdef __ANDROID__
+// Latched before publishing the first snapshot. No callback sees a mode change.
+static int td_sgsr;
+static vka_tdk_uploads td_uploads;
+#endif
 static struct {
     td_pass target, best, pass;
     unsigned module[VKA_NSTAGE], matching, same_image, prior, score, passes, draws, selected, matched, sent, cs;
@@ -61,9 +66,17 @@ static void td_finish(void) {
     const char *state=tdw.step==0?"discovery":td.sent?"recorded":td.cap?"allocation":
         !td.depth_count?"no_depth":!td.score?"no_profile":!td.matched?"profile_changed":
         td.storage?"storage_write":td.narrow?"viewport":td.invalid?"no_ubo":"unsupported";
-    TDLOG("frame","step=%u status=%s passes=%u depth=%u excluded=%u matches=%u rect_reject=%u storage=%u invalid=%u draws=%u indexed=%u duplicate=%u indirect=%u overflow=%u cs=%u hud_like=%u hud_lost=%u graph=%u unresolved=%u limited=%u dropped=%u elapsed_ns=%llu",
+    // Between consecutive replay ticks, including prepare at the next boundary.
+    // The discovery interval stays separate from the 64 measured intervals.
+    char uploads[192]="";
+#ifdef __ANDROID__
+    vka_tdk_upload_probe=NULL;
+    snprintf(uploads,sizeof uploads," gw_calls=%llu gw_wide=%llu gw_tiny=%llu gw_bytes=%llu gw_ns=%llu",
+        td_uploads.calls,td_uploads.wide,td_uploads.tiny,td_uploads.bytes,td_uploads.ns);
+#endif
+    TDLOG("frame","step=%u status=%s passes=%u depth=%u excluded=%u matches=%u rect_reject=%u storage=%u invalid=%u draws=%u indexed=%u duplicate=%u indirect=%u overflow=%u cs=%u hud_like=%u hud_lost=%u graph=%u unresolved=%u limited=%u dropped=%u elapsed_ns=%llu%s",
         tdw.step,state,td.passes,td.depth_count,td.unsupported,td.matched,td.narrow,td.storage,td.invalid,
-        td.draws,td.indexed,td.repeated,td.indirect,td.geometry,td.cs,td.hud,td.hud_lost,td.graph,td.missing,td.limited,td.dropped,td_time()-td.start);
+        td.draws,td.indexed,td.repeated,td.indirect,td.geometry,td.cs,td.hud,td.hud_lost,td.graph,td.missing,td.limited,td.dropped,td_time()-td.start,uploads);
     if (tdw.step && td.matched)
         TDLOG("acquisition","attempts=%u unbound=%u no_descriptor=%u zero_buffer=%u short_range=%u alignment=%u overflow=%u exhausted=%u",
             td.tries,td.unbound,td.descriptor,td.zero_buffer,td.short_range,td.alignment,td.overflow,td.exhausted);
@@ -77,8 +90,17 @@ static int td_tick(void) {
     uint64_t f=vka_temporal_frame();
     if (tdw.seen && tdw.frame==f) return td_active;
     if (td_active) td_finish();
-    td_active=td_next(&tdw,f,(unsigned)VKA_ENV("DM_VK_TDK",0));
+    unsigned request=(unsigned)VKA_ENV("DM_VK_TDK",0);
+#ifdef __ANDROID__
+    if (!tdw.phase && td_phase(request)>0 && td_phase(request)<=TD_PHASES)
+        td_sgsr=request<=TD_PHASES;
+#endif
+    td_active=td_next(&tdw,f,td_phase(request));
     if (!td_active) return 0;
+#ifdef __ANDROID__
+    td_uploads=(vka_tdk_uploads){0};
+    vka_tdk_upload_probe=&td_uploads;
+#endif
     td_pass profile=td.target;
     memset(&td,0,sizeof td);
     td.graph=tdw.step==6 || tdw.step==32 || tdw.step==58;
@@ -86,7 +108,7 @@ static int td_tick(void) {
     td.start=td_time();
     if (!tdw.step) {
 #ifdef __ANDROID__
-        const int sgsr=1;
+        const int sgsr=td_sgsr;
 #else
         const int sgsr=0;
 #endif
@@ -243,7 +265,7 @@ static void td_draw(const vka_dstate *d,vka_shader *const sh[VKA_NSTAGE],const p
         tm_observe(sh[1],1);
     int test=R.df && d->ds.dt, write=test && d->ds.dw, blend=d->color.blend_en&1;
 #ifdef __ANDROID__
-    ts_draw(sh[1] && !test && !write && !blend && !indirect && (count==3 || count==6));
+    if (td_sgsr) ts_draw(sh[1] && !test && !write && !blend && !indirect && (count==3 || count==6));
 #endif
     if (td.graph && td.passes<=128 && td.changes<5 && sh[1] &&
         (!td.changes || td.last_fs!=fs || td.last_state!=(unsigned)(blend+test*2+write*4))) {
@@ -331,7 +353,7 @@ static void td_end(void) {
     if (td.graph && td.passes<=128)
         TDLOG("close","p=%u discard=%u depth_update=%u storage=%u zwrite=%u",td.passes,(unsigned)R.c_dc,!!R.dwrote,!!R.swrite,!!td_zwrite);
 #ifdef __ANDROID__
-    ts_end();
+    if (td_sgsr) ts_end();
 #endif
     tc_end();
     if (td.same_image && !td.matching && td_zwrite)

@@ -1256,10 +1256,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     /** Whether the running game takes live switches (DM_CTL): the in-game panel says "applies at the next start" otherwise */
     boolean live() { return hostRunning && runCtl != null; }
-    boolean temporalPhase(int phase) {
+    boolean temporalPhase(int phase,boolean motionOnly) {
         if (!live() || phase<1 || phase>4) return false;
         try (java.io.FileWriter w=new java.io.FileWriter(runCtl,true)) {
-            w.write("env DM_VK_TDK="+phase+"\n");
+            w.write("env DM_VK_TDK="+(phase+(motionOnly?10:0))+"\n");
             return true;
         } catch (IOException e) { return false; }
     }

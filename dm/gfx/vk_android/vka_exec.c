@@ -13,6 +13,7 @@
 #include "vka_mclear_spv.h"   // PEANUTS
 #include "vka_t2tpath.h"
 #include "vka_qsched.h"
+#include "../../temporal/diagkit.h"
 #include "vka_skipwarn.h"
 #include "vka_warmnote.h"   // PEANUTS
 #include "vka_rcgpu.h"   // PEANUTS: DM_VK_RC_GPU
@@ -1632,7 +1633,7 @@ static void dlss_eval(const p_dlss *o) {
                  ct->d.format, s->f.vk, in_srgb ? "sRGB: read decoded" : "linear", ot->d.format, d->f.vk, enc ? "sRGB: written encoded" : "linear", o->flags,
                  o->flags & 1 ? "HDR" : "LDR", o->flags & 0x40 ? "on" : "off", o->pre_exposure); }
     }
-    int tdk_phase=VKA_ENV("DM_VK_TDK",0);
+    int tdk_phase=(int)td_phase((unsigned)VKA_ENV("DM_VK_TDK",0));
     if (tdk_phase>0 && tdk_phase<=4) {
         static unsigned reports[4];
         if (reports[tdk_phase-1]++<40) VLOG("tdk: native ns=%llu tid=%d phase=%d f=%llu size=%dx%d output=%dx%d depth=%d motion=%d jitter=%.7g,%.7g mvscale=%.7g,%.7g reset=%u",
