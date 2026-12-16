@@ -1171,7 +1171,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             int picSize = PictureFit.SIZE_MAX;
             float picAspect = 16f / 9f;
             String ctl = null;
+            String scale = "1";
             for (String kv : env) {   // the last line wins, as for the host
+                if (kv.startsWith("DM_RES_SCALE=")) scale = kv.substring(13).trim();
                 if (kv.startsWith("DM_OVERLAY=")) overlayEnv = !kv.substring(11).trim().equals("0");
                 if (kv.startsWith("DM_VK_STRETCH=")) stretch = envOn(kv.substring(14));
                 if (kv.startsWith("DM_VK_PICTURE_SIZE=")) picSize = PictureFit.size((int) envNum(kv.substring(19)));
@@ -1183,6 +1185,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 if (kv.startsWith("DM_TEST_CRASH=")) testCrash = kv.substring(14).trim();
             }
             runCtl = ctl == null || ctl.isEmpty() ? null : ctl;
+            runScale = scale.isEmpty() ? "1" : scale;
             controls.setAspect(picAspect);
             controls.setPicture(runStretch = stretch, runPictureSize = picSize);
             String[] args = {"nxhost", packDir.getPath()};
@@ -1250,6 +1253,9 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static int runPictureSize = PictureFit.SIZE_MAX;
     /** The run's live control file (DM_CTL), null when an env line turned it off: the in-game panel's changes then apply at the next start */
     private static String runCtl;
+    /** The run's DM_RES_SCALE value ("1" when none was set): Resolution scale changes apply at the next start, so a running game keeps this one */
+    private static String runScale = "1";
+    String runScale() { return runScale; }
     /** A numeric switch's value as the host reads it: a number other than 0 is on */
     static boolean envOn(String v) { return envNum(v) != 0; }
     static double envNum(String v) { try { return Double.parseDouble(v.trim()); } catch (NumberFormatException e) { return 0; } }

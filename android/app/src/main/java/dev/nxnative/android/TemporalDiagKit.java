@@ -19,6 +19,10 @@ final class TemporalDiagKit {
     private static boolean active, exporting, motionOnly;
     private static File session;
     private static void show(GameActivity a,String s) {Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
+    // C replaces the 1440×810 → 1920×1080 pass that only this Resolution scale creates; at any other
+    // scale every frame stops at the reader gate and no SGSR2 output is produced.
+    private static final String SCALE="810p-1080p";
+    private static String scaleName(String v) {return v.startsWith("810p-")?v.replace("-"," → "):v+"x";}
     static void open(GameActivity a,String id) {
         // A dialog takes the window focus, and the next focus check would interrupt the run it asks to wait for.
         if(active) { show(a,"Captura em andamento · "+sent+" de 4 fases solicitadas. Volte ao jogo."); return; }
@@ -26,7 +30,7 @@ final class TemporalDiagKit {
         if(exporting) dialog.setMessage("Preparando o ZIP…");
         else {
             if(sent==0) {
-                dialog.setMessage("A · Referência — jogue 15 s antes de iniciar. Mantenha 810p → 1080p, 30 FPS, painel a 60 Hz e geração de quadros desligada.\n\nB · Movimento — coleta sem reconstrução.\nC · SGSR2 — mesma coleta e teste em saída privada. A tela mantém a imagem do jogo.\n\nEscolha um modo por execução. Siga os quatro avisos com o HUD visível. O ZIP contém dados do aparelho, matrizes, amostras e tempos. Guarde também o log.");
+                dialog.setMessage("A · Referência — jogue 15 s antes de iniciar. Mantenha 810p → 1080p, 30 FPS, painel a 60 Hz e geração de quadros desligada. Escala desta execução: "+scaleName(a.runScale())+".\n\nB · Movimento — coleta sem reconstrução.\nC · SGSR2 — mesma coleta e teste em saída privada. A tela mantém a imagem do jogo.\n\nEscolha um modo por execução. Siga os quatro avisos com o HUD visível. O ZIP contém dados do aparelho, matrizes, amostras e tempos. Guarde também o log.");
                 dialog.setNeutralButton("B · Movimento",(d,w)->start(a,id,true));
                 dialog.setPositiveButton("C · SGSR2",(d,w)->start(a,id,false));
             } else {
@@ -39,6 +43,10 @@ final class TemporalDiagKit {
     }
     private static void start(GameActivity a,String id,boolean control) {
         if(active || (sent>=4 && awaited>=4)) return;
+        if(!control && !SCALE.equals(a.runScale())) {
+            show(a,"C · SGSR2 exige Escala de resolução 810p → 1080p. Esta execução está em "+scaleName(a.runScale())+". Ajuste em Imagem e reinicie o jogo.");
+            return;
+        }
         if(session==null) session=LogProvider.newest(a,id);
         if(session==null || !a.live()) {show(a,"Log ou controle ao vivo indisponível.");return;}
         motionOnly=control;
@@ -92,7 +100,7 @@ final class TemporalDiagKit {
                 if(!motionOnly) meta.put("sgsr_output","private");
                 meta.put("target_panel_hz","60");
                 meta.put("target_render_fps","30");
-                meta.put("chain",BuildConfig.NX_DMSH_VK_CHAIN); meta.put("scale","unknown");
+                meta.put("chain",BuildConfig.NX_DMSH_VK_CHAIN); meta.put("scale",a.runScale());
                 String status=TemporalArchive.write(session,file,meta);
                 ui.post(()->{
                     exporting=false;
