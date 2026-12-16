@@ -5,12 +5,16 @@
 #endif
 typedef struct {
     uint64_t serial,dst;
-    unsigned gen,dgen,producer,reader,composite,hud,reset,copies;
+    unsigned gen,dgen,producer,reader,composite,hud,reset,copies,chain;
     const char *reason;
     int dispatched;
 } ts_slot;
 static ts_slot ts_slots[TD_COUNT];
-static unsigned ts_owner[TV_PLANES],ts_last;
+static unsigned ts_owner[TV_PLANES],ts_last,ts_chain;
+// Slot+1 of the latest dispatched output that failed validation. Reports write
+// it after the fence (the completion thread); the next recorded dispatch reads
+// it and starts a new history instead of accumulating the rejected one.
+static unsigned ts_failed;
 static int ts_full;
 static vka_tdk_view ts_input;
 
@@ -97,12 +101,15 @@ static void ts_run(unsigned i,const tv_push *pc) {
     a->reason=ts_gate(i,pc);
     if (a->reason) return;
     a->reset=ts_last!=i || td_queue[i].job.v.frame!=td_queue[i-1].job.v.frame+1 ||
-        a->serial!=ts_slots[i-1].serial || a->gen!=ts_slots[i-1].gen;
+        a->serial!=ts_slots[i-1].serial || a->gen!=ts_slots[i-1].gen ||
+        __atomic_load_n(&ts_failed,__ATOMIC_ACQUIRE)>ts_chain;
+    if (a->reset) ts_chain=i;
+    a->chain=ts_chain;
     if (!ts_dispatch(g_cb,i,pc,a->reset)) { a->reason="resources"; return; }
     a->dispatched=1;
     ts_last=i+1;
 }
-static void ts_report(unsigned i,const char *motion) {
+static const char *ts_report(unsigned i,const char *motion) {
     const ts_slot *a=&ts_slots[i];
     const td_snapshot *s=&td_queue[i];
     const char *gate=motion?motion:a->reason;
@@ -127,9 +134,18 @@ static void ts_report(unsigned i,const char *motion) {
             else { sum+=h; used+=h>0; }
         }
         gate=bad?"validation":"ok";
+        if (bad) {
+            unsigned seen=__atomic_load_n(&ts_failed,__ATOMIC_RELAXED);
+            while (seen<i+1 && !__atomic_compare_exchange_n(&ts_failed,&seen,i+1,0,__ATOMIC_RELEASE,__ATOMIC_RELAXED)) {}
+        } else if (!a->reset && __atomic_load_n(&ts_failed,__ATOMIC_ACQUIRE)>a->chain) {
+            // Recorded before the failure was known: its history holds the
+            // rejected output of an earlier frame of the same chain.
+            gate="history";
+        }
     }
     VLOG("tdk: sgsr ns=%llu tid=%d phase=%u f=%llu gate=%s src=%llu gen=%u producer=%u reader=%u composite=%u hud=%u reset=%u out=1920x1080 jitter=zero grid=%u bad=%u reject=%u used=%u history=%.7g luma=%.7g delta_y=%.7g peak_y=%.7g clip=%.7g timed=%d convert_us=%.3f activate_us=%.3f upscale_us=%.3f",
         td_time(),(int)gettid(),s->job.v.shot,(unsigned long long)s->job.v.frame,gate?gate:"missing",
         (unsigned long long)a->serial,a->gen,a->producer,a->reader,a->composite,a->hud,a->reset,
         valid,bad,reject,used,valid?sum/valid:0,valid?luma/valid:0,valid?delta/valid:0,peak,valid?clip/valid:0,timed,times[0],times[1],times[2]);
+    return gate;
 }
