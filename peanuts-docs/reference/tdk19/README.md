@@ -29,7 +29,7 @@
 
 Esses três pontos têm solução sem dados novos do aparelho:
 
-- **Câmera na GPU, no mesmo quadro.** Um despacho de uma única invocação lê a matriz direto do UBO do jogo, no binding, offset e orientação que a decodificação pós-cerca já descobriu, e reproduz `vt_decode` e `vt_reproject`. O Adreno 750 não tem float64, e a translação da matriz chega à ordem de 10⁵. Por isso a inversão não pode ser a de Gauss-Jordan da matriz inteira, como na CPU. Ela precisa separar rotação e translação, e a perda fica na ordem do ulp da posição do mundo. Se a decodificação falhar na GPU, o quadro reinicia o histórico e sai só com a escala espacial, sem espera.
+- **Câmera na GPU, no mesmo quadro.** Um despacho de uma única invocação lê a matriz direto do UBO do jogo, no binding, offset e orientação que a decodificação pós-cerca já descobriu, e reproduz `vt_decode` e `vt_reproject`. O Adreno 750 não tem float64, mas numa câmera sintética com o FOV do jogo e a origem do mundo a ~6·10⁴ unidades, a inversão em float32 com pivoteamento parcial erra no máximo 0,08 px ([precision.py](../sgsr2-d/precision.py)). Se a decodificação falhar na GPU, o quadro reinicia o histórico e sai só com a escala espacial, sem espera.
 - **Saída para o leitor, não para o compositor.** O SGSR2 grava HDR linear 1920×1080, invertendo o tonemap como o upstream faz em `sgsr2_upscale.comp`. O passe leitor passa a amostrar essa imagem no lugar da de 1440×810: troca-se só a textura que ele lê, e `ts_draw` já identifica esse descritor. O leitor continua aplicando o tonemap e a gradação do jogo, e a composição sRGB e o HUD nativo continuam depois dele.
 - **Amostragem direta.** O convert lê a cor e a profundidade direto das imagens do jogo, despachado no fim do passe produtor. Nesse ponto o comando já está fora de passe de renderização, e é onde o modo C hoje faz a cópia.
 
@@ -45,7 +45,7 @@ Dois itens já conhecidos também entram: F12 (Activate comparando com o Z repro
 
 | Etapa | Conteúdo | Verificação sem telefone |
 |:--|:--|:--|
-| D1 | Câmera na GPU: despacho de 1 invocação que decodifica a matriz do UBO e calcula a reprojeção em float32, separando rotação e translação | Lavapipe: comparar com `vt_reproject` (double) em câmeras sintéticas com translação de 10⁵, erro em pixels |
+| D1 | Câmera na GPU: despacho de 1 invocação que decodifica a matriz do UBO e calcula a reprojeção em float32 com pivoteamento | Lavapipe: comparar com `vt_reproject` (double) em câmeras sintéticas com translação de 10⁵, erro em pixels |
 | D2 | SGSR2 no próprio quadro, no fim do passe produtor, lendo imagens diretamente. Saída HDR 1920×1080, histórico próprio e troca da textura do leitor. Qualquer gate falho mantém a escala original do jogo naquele quadro | `run.sh` com cena sintética: o leitor recebe a saída do mesmo quadro, e a saída sem histórico é igual à escala espacial |
 | D3 | F12 (Z reprojetado) e L1 (área ativa variável) | Casos de translação e DRS em `run.sh` |
 | D4 | Chave `DM_VK_*` própria, desligada por padrão e ativa só com 810p → 1080p. Contadores de tempo por quadro no log | Testes de modo e de ausência de custo com a chave desligada |

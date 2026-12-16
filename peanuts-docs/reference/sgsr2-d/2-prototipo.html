@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SGSR2 modo D · protótipo de fluxo</title>
+<style>
+:root{--bg:#101114;--panel:#1a1c21;--line:#2c2f36;--text:#e8e8ea;--dim:#9a9ca3;--acc:#7cc4ff;--ok:#5bc37a;--reset:#5b8fd6;--fall:#6b6e76;--guard:#e0a03c;--bad:#e06464;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-size:15px;line-height:1.45}
+header{padding:14px 18px;border-bottom:1px solid var(--line)}h1{font-size:17px;margin:0}header p{margin:4px 0 0;color:var(--dim);font-size:13px}
+main{display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:14px;padding:14px}
+@media (max-width:760px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+h2{font-size:14px;margin:0 0 8px;color:var(--acc);font-weight:600}
+.row{margin:10px 0}.row>label,.lbl{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
+.opts{display:flex;flex-direction:column;gap:4px}.opts label{display:flex;gap:8px;align-items:flex-start;padding:6px 8px;border-radius:8px;cursor:pointer}
+.opts label:hover{background:#22252c}.opts input{margin-top:3px}.opts .note{display:block;color:var(--dim);font-size:12px}
+.opts label.disabled{opacity:.5;cursor:not-allowed}
+select,input[type=range]{width:100%}select{background:#22252c;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px}
+button{background:#2a3442;color:var(--text);border:1px solid #3b4757;border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer}
+button:hover{background:#334052}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.msg{font-size:13px;padding:8px 10px;border-radius:8px;background:#2b2417;color:#f0d29a;margin-top:6px}
+.status{font-size:13px;padding:8px 10px;border-radius:8px;background:#16202a;border:1px solid #23344a;margin-top:8px}
+.status b{color:var(--acc)}
+.graph{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;margin:6px 0 10px}
+.node{padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#202329}.node.on{border-color:var(--ok);color:var(--ok)}.node.off{opacity:.45;text-decoration:line-through}
+.arrow{color:var(--dim)}
+.strip{display:grid;grid-template-columns:repeat(60,1fr);gap:1px;margin:8px 0}
+.strip i{display:block;height:14px;background:var(--fall)}.strip i.ran{background:var(--ok)}.strip i.reset{background:var(--reset)}.strip i.guard{background:var(--guard)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--dim)}.legend span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:5px;vertical-align:-1px;background:var(--c)}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left}th{color:var(--dim);font-weight:500}
+pre{white-space:pre-wrap;word-break:break-all;background:#0c0d10;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;margin:6px 0 0;max-height:180px;overflow:auto}
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.controls select{width:auto}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px}.kv span:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header>
+<h1>SGSR2 no lugar da escala do jogo (modo D) · protótipo</h1>
+<p>Age of Calamity · Galaxy S24 Ultra · 30 fps. A coluna da esquerda imita a linha Upscaler do app (textos em inglês, como no app). A da direita simula a decisão quadro a quadro com a mesma lógica que será portada para o código em C. Números de partida: medidas agregadas da dev18; o restante é modelo.</p>
+</header>
+<main>
+<div>
+<section aria-labelledby="h-set">
+<h2 id="h-set">Game settings · Age of Calamity</h2>
+<div class="row"><label for="scale">Resolution scale</label>
+<select id="scale"><option value="1">1x</option><option value="0.75">0.75x</option><option value="810p-1080p" selected>810p → 1080p</option><option value="810p-1440p">810p → 1440p</option></select></div>
+<div class="row" role="radiogroup" aria-labelledby="lbl-up"><span class="lbl" id="lbl-up">Upscaler</span>
+<div class="opts" id="modes">
+<label><input type="radio" name="mode" value="game" checked> <span>Game (original scaling)<span class="note">The game's own bilinear scale from 1440×810.</span></span></label>
+<label id="lab-gsr2"><input type="radio" name="mode" value="gsr2"> <span>GSR 2 temporal (camera)<span class="note">Snapdragon GSR 2 in place of the game's scale. The HUD and colours stay the game's.</span></span></label>
+</div>
+<div class="msg" id="scale-msg" hidden>GSR 2 temporal needs Resolution scale 810p → 1080p. This run is at <span id="scale-now"></span>. Change it here and restart the game.</div>
+</div>
+<div id="gsr2-opts" hidden>
+<div class="row"><label for="clarity">Motion clarity: <span id="clarity-name"></span></label><input id="clarity" type="range" min="0" max="4" step="1" value="2"></div>
+<div class="row"><label for="sharp">Temporal sharpness: <span id="sharp-name"></span></label><input id="sharp" type="range" min="0" max="100" step="5" value="15"></div>
+<div class="row opts"><label><input type="checkbox" id="jitter"> <span>Sub-pixel jitter (experimental)<span class="note">Moves the scene draws by a sub-pixel each frame for more detail. May shimmer shadows or effects.</span></span></label></div>
+</div>
+<div class="row"><span class="lbl">Live control lines (DM_CTL)</span><pre id="env" aria-live="polite"></pre></div>
+</section>
+<section aria-labelledby="h-panel" style="margin-top:14px">
+<h2 id="h-panel">In-game panel · status</h2>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+</section>
+</div>
+<div>
+<section aria-labelledby="h-sim">
+<h2 id="h-sim">Simulação por quadro</h2>
+<div class="controls">
+<label for="scene">Cena</label>
+<select id="scene">
+<option value="explore">Exploração</option><option value="combat">Combate (resolução dinâmica)</option><option value="cut">Cortes de câmera</option><option value="menu">Menu / pausa</option><option value="reader">Leitor faz AA (R16)</option></select>
+<label for="mhz">Teto da GPU</label>
+<select id="mhz"><option>1000</option><option>834</option><option selected>422</option><option>366</option></select>
+<button id="run" type="button">Simular 10 s</button><button id="seq" type="button">Esquentar: 1000 → 366 → 834</button>
+</div>
+<div class="graph" aria-label="Grafo do quadro">
+<span class="node on">Produtor HDR 1440×810</span><span class="arrow">→</span>
+<span class="node" id="n-sgsr">GSR 2 (convert, activate, upscale, RCAS)</span><span class="arrow">→</span>
+<span class="node on" id="n-reader">Leitor (tonemap do jogo) 1920×1080</span><span class="arrow">→</span>
+<span class="node on">Composição sRGB</span><span class="arrow">→</span><span class="node on">HUD nativo</span>
+</div>
+<div class="strip" id="strip" aria-label="Últimos 60 quadros"></div>
+<div class="legend"><span style="--c:var(--ok)">GSR 2</span><span style="--c:var(--reset)">GSR 2 com histórico reiniciado</span><span style="--c:var(--fall)">escala original (gate)</span><span style="--c:var(--guard)">suspenso pela guarda</span></div>
+<div class="kv" id="stats" style="margin-top:10px"></div>
+<table style="margin-top:10px" aria-label="Causas"><thead><tr><th>Causa</th><th>Quadros</th></tr></thead><tbody id="reasons"></tbody></table>
+<span class="lbl" style="margin-top:10px">Log (R15, a cada 300 quadros)</span><pre id="log"></pre>
+</section>
+</div>
+</main>
+<script>
+"use strict";
+// ---- Model (aggregates from the dev18 captures; the rest is a model) -------------------------------------------
+const SGSR_MS_366 = 5.36;                 // dev18 C p50 at a 366 MHz cap (convert 1.06, activate 1.53, upscale 2.80)
+const GAME_MS = {1000:16.0, 834:18.2, 422:21.4, 366:31.8};   // game-only GPU p50 by cap (janelas, dev18)
+const BUDGET = 1000/30;                   // 33.33 ms
+const CLARITY = ["Steadiest","Steady","Balanced","Clear","Clearest"];
+function sgsrMs(mhz){ return SGSR_MS_366*366/mhz; }
+// Seeded noise so tests are deterministic
+let seed = 7; function rnd(){ seed = (seed*1103515245+12345) & 0x7fffffff; return seed/0x7fffffff; }
+function gauss(){ let u=0,v=0; while(!u)u=rnd(); while(!v)v=rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+// ---- The per-frame decision (to be ported to C: gates, reset, guard) -------------------------------------------
+const GUARD = {window:60, resumeMargin:2.0, resumeWindows:2};
+function makeState(){ return {first:true, lastRan:false, after:"gap", size:"", suspended:false, okWindows:0, est:[], frames:0,
+  counts:{}, ran:0, resets:0, fallbacks:0, guarded:0, frameMs:[], log:[], cost:[]}; }
+function p90(a){ if(!a.length) return 0; const s=[...a].sort((x,y)=>x-y); return s[Math.min(s.length-1, Math.floor(0.9*s.length))]; }
+function count(st,k){ st.counts[k]=(st.counts[k]||0)+1; }
+// frame: {producer, reader, readerAA, depth, camera, cut, w, h (active area), imgW, imgH (the image), mhz, gameMs}
+function decide(st, f, on){
+  if(!on) return {kind:"off"};
+  // Gates (R7) — any failure: the reader keeps the game's own texture this frame
+  let gate = !f.producer ? "producer" : !f.reader ? "reader" : f.readerAA ? "reader_aa" : !f.depth ? "depth" : !f.camera ? "camera" : null;
+  // Guard (R8): game time + SGSR2 cost against the budget, p90 over a 2 s window, with hysteresis
+  const withD = f.gameMs + sgsrMs(f.mhz);
+  st.est.push(withD); if(st.est.length>GUARD.window) st.est.shift();
+  if(st.est.length===GUARD.window){
+    const q = p90(st.est);
+    if(!st.suspended && q > BUDGET){ st.suspended = true; st.okWindows = 0; st.est.length = 0; }
+    else if(st.suspended){ if(q < BUDGET-GUARD.resumeMargin){ if(++st.okWindows>=GUARD.resumeWindows){ st.suspended=false; st.lastRan=false; st.after="resume"; } } else st.okWindows=0; st.est.length = 0; }
+  }
+  if(st.suspended) return {kind:"guard"};
+  if(gate){ st.lastRan=false; st.after="gap"; return {kind:"fall", reason:gate}; }
+  const size = f.imgW+"x"+f.imgH;
+  let reset = st.first ? "first" : f.cut ? "cut" : size!==st.size && st.size ? "size" : !st.lastRan ? st.after : null;
+  st.first=false; st.size=size; st.lastRan=true; st.after="gap";
+  return {kind: reset ? "reset" : "ran", reason: reset, ms: sgsrMs(f.mhz)*(f.w*f.h)/(1440*810)*0.45 + sgsrMs(f.mhz)*0.55};
+}
+function frameFor(scene, i, mhz){
+  const g = GAME_MS[mhz] * (1 + 0.08*gauss());
+  const f = {producer:true, reader:true, readerAA:false, depth:true, camera:true, cut:false, w:1440, h:810, imgW:1440, imgH:810, mhz, gameMs:g};
+  if(scene==="combat"){ const k = 0.75 + 0.25*Math.abs(Math.sin(i/37)); f.w = Math.round(1440*k/8)*8; f.h = Math.round(810*k/2)*2; f.gameMs *= 1.08; }
+  if(scene==="cut" && i%90===45) f.cut = true;
+  if(scene==="menu"){ f.producer = i%120 < 40; f.reader = f.producer; }
+  if(scene==="reader") f.readerAA = true;
+  if(i%400===399) f.camera = false;     // a rare GPU decode failure
+  return f;
+}
+// ---- UI ---------------------------------------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const ui = {scale:$("scale"), clarity:$("clarity"), sharp:$("sharp"), jitter:$("jitter")};
+function mode(){ return document.querySelector('input[name=mode]:checked').value; }
+function scaleName(v){ return v.startsWith("810p-") ? v.replace("-"," → ") : v+"x"; }
+let runScale = "810p-1080p";   // the scale this run started with (a change needs a restart)
+function envLines(){
+  const m = mode(), on = m==="gsr2" && runScale==="810p-1080p";
+  const l = ["DM_VK_SGSR2="+(on?1:0)];
+  if(m==="gsr2"){ l.push("DM_VK_GSR2_CLARITY="+ui.clarity.value, "DM_VK_DLSS_SHARP="+ui.sharp.value, "DM_VK_SGSR2_JITTER="+(ui.jitter.checked?1:0)); }
+  return l;
+}
+let last = null;
+function render(){
+  const m = mode(), gsr = m==="gsr2", scaleOk = runScale==="810p-1080p";
+  $("gsr2-opts").hidden = !gsr;
+  $("scale-msg").hidden = !(gsr && !scaleOk); $("scale-now").textContent = scaleName(runScale);
+  $("clarity-name").textContent = CLARITY[ui.clarity.value]; $("sharp-name").textContent = ui.sharp.value;
+  $("env").textContent = envLines().join("\n");
+  const s = $("status");
+  if(!gsr){ s.innerHTML = "<b>Upscaler:</b> Game (original scaling)"; $("n-sgsr").className="node off"; return; }
+  if(!scaleOk){ s.innerHTML = "<b>GSR 2 off:</b> needs 810p → 1080p (this run: "+scaleName(runScale)+")"; $("n-sgsr").className="node off"; return; }
+  if(!last){ s.innerHTML = "<b>GSR 2 temporal:</b> waiting for the first frame"; $("n-sgsr").className="node"; return; }
+  const top = Object.entries(last.st.counts).sort((a,b)=>b[1]-a[1])[0];
+  const label = {producer:"no 3D scene (menu or loading)", reader:"no scaling pass", reader_aa:"the game's pass also anti-aliases (left to the game)", depth:"no depth", camera:"camera not read"};
+  if(last.st.suspended) s.innerHTML = "<b>GSR 2 paused:</b> the GPU is at its limit ("+last.mhz+" MHz cap); the game's scaling until there is room";
+  else if(last.ranPct < 50 && top) s.innerHTML = "<b>GSR 2 mostly idle:</b> "+label[top[0]];
+  else s.innerHTML = "<b>GSR 2 temporal:</b> 1440×810 → 1920×1080 · "+last.ms.toFixed(1)+" ms · "+last.ranPct.toFixed(0)+"% of frames";
+  $("n-sgsr").className = last.st.suspended || last.ranPct<50 ? "node" : "node on";
+}
+function simulate(steps){   // steps: [{scene, mhz, frames}]
+  seed = 7; const st = makeState(), on = mode()==="gsr2" && runScale==="810p-1080p";
+  const strip = $("strip"); strip.innerHTML = ""; const cells = []; let ms = [], i = 0, lastMhz = 0;
+  for(const step of steps) for(let k=0;k<step.frames;k++,i++){
+    const f = frameFor(step.scene, i, step.mhz); lastMhz = step.mhz;
+    const d = decide(st, f, on);
+    let frame = f.gameMs;
+    if(d.kind==="ran"||d.kind==="reset"){ st.ran++; frame += d.ms; ms.push(d.ms); if(d.kind==="reset"){ st.resets++; count(st,"reset_"+d.reason);} }
+    else if(d.kind==="fall"){ st.fallbacks++; count(st,d.reason); }
+    else if(d.kind==="guard"){ st.guarded++; count(st,"guard"); }
+    st.frameMs.push(frame); st.frames++;
+    cells.push(d.kind==="off" ? "fall" : d.kind==="fall" ? "fall" : d.kind);
+    if(st.frames%300===0){
+      const q = a => { const s=[...a].sort((x,y)=>x-y); return s.length ? s[Math.floor(0.5*(s.length-1))].toFixed(2)+"/"+s[Math.floor(0.95*(s.length-1))].toFixed(2) : "-"; };
+      st.log.push("sgsr2: f="+st.frames+" state="+(st.suspended?"guard":on?"on":"off")+" ran="+st.ran+" resets="+st.resets+" fallback="+st.fallbacks+" guard="+st.guarded+
+        " ms_p50/p95="+q(ms)+" cap="+step.mhz+" reasons="+Object.entries(st.counts).map(([k,v])=>k+":"+v).join(","));
+      ms = [];
+    }
+  }
+  for(const c of cells.slice(-60)){ const e=document.createElement("i"); e.className=c; strip.appendChild(e); }
+  const fps = st.frameMs.map(x=>Math.min(30, 1000/Math.max(x, BUDGET)));
+  const below = st.frameMs.filter(x=>x>BUDGET).length;
+  $("stats").innerHTML = [["Quadros",st.frames],["Com GSR 2",st.ran],["Histórico reiniciado",st.resets],["Escala original (gate)",st.fallbacks],["Suspenso pela guarda",st.guarded],
+    ["Quadros acima de 33,33 ms",below],["fps médio estimado",(fps.reduce((a,b)=>a+b,0)/fps.length).toFixed(1)]].map(([k,v])=>"<span>"+k+"</span><span>"+v+"</span>").join("");
+  $("reasons").innerHTML = Object.entries(st.counts).map(([k,v])=>"<tr><td>"+k+"</td><td>"+v+"</td></tr>").join("") || "<tr><td>—</td><td>0</td></tr>";
+  $("log").textContent = st.log.join("\n");
+  last = {st, ms: sgsrMs(lastMhz), ranPct: 100*st.ran/st.frames, mhz:lastMhz, below};
+  render();
+  return last;
+}
+$("run").onclick = () => simulate([{scene:$("scene").value, mhz:+$("mhz").value, frames:300}]);
+$("seq").onclick = () => simulate([{scene:"explore", mhz:1000, frames:300},{scene:"explore", mhz:366, frames:300},{scene:"explore", mhz:834, frames:300}]);
+document.querySelectorAll('input[name=mode]').forEach(r=>r.onchange=()=>{ last=null; render(); });
+ui.scale.onchange = () => { runScale = ui.scale.value; last = null; render(); };
+[ui.clarity, ui.sharp, ui.jitter].forEach(e=>e.oninput=render);
+window.proto = {decide, makeState, frameFor, simulate, envLines, sgsrMs, BUDGET, setRunScale:v=>{runScale=v; ui.scale.value=v; render();}};
+render();
+</script>
+</body>
+</html>
