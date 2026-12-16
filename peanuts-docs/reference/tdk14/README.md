@@ -1,5 +1,6 @@
 # Temporal DiagKit dev14 · Coleta e validação depois da conclusão na GPU
 
+**[Resultado da execução na dev14 e encerramento da coleta](AUDITORIA.md)**
 [Auditoria dev13](dev13.json) · [Reconstrução esparsa](centros.json) · [Contrato original](../tdk13/README.md)
 
 ## Evidência do aparelho na dev13
