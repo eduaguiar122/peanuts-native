@@ -122,7 +122,11 @@ int main(void) {
     { tex_t t = game_tex; cap_tex_fields(&t, &enc, NULL); cap_put(&w, CAP_TOBJ, 1, &t, sizeof t, 0); }
     uint64_t raw = w.raw, stored = w.stored;
     CHECK(cap_close(&w), "close");
+#if defined(__APPLE__)
     CHECK(stored < raw, "the mostly-empty pools compress (LZFSE)");
+#else
+    CHECK(stored == raw + (nregs + 5) * sizeof(cap_chunk), "raw regions, layout, three segments and object include chunk headers");
+#endif
 
     // replay side: read the chunks, regions at fresh addresses, objects rebuilt, segments decoded
     cap_reader rd; CHECK(cap_load(&rd, path) == 1, "load");

@@ -9,91 +9,107 @@
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
-static const uint32_t QS[] = {2, 3, 4, 5, 6, 8};
+static const uint32_t QS[] = {18, 27, 36, 45, 48, 54, 64, 72};
+#define NQ (sizeof QS / sizeof *QS)
 
 static void t_parse(void) {
-    static const struct { const char *s; uint32_t q; } c[] = {{NULL, 4}, {"", 4}, {"1", 4}, {"1.0", 4}, {"0.5", 2}, {".5", 2}, {"0.75", 3}, {"1.25", 5}, {"1.5", 6}, {"2", 8}, {"2.0", 8},
-                                                             {"3", 4}, {"0", 4}, {"-1.5", 4}, {"abc", 4}, {"1.4", 4}, {"0.6", 4}, {"1e9", 4}, {"nan", 4}, {"1.5x", 6}};
+    static const struct { const char *s; uint32_t q; } c[] = {{NULL, 36}, {"", 36}, {"1", 36}, {"1.0", 36}, {"0.5", 18}, {".5", 18}, {"0.75", 27}, {"1.25", 45}, {"1.5", 54}, {"2", 72}, {"2.0", 72},
+                                                             {"3", 36}, {"0", 36}, {"-1.5", 36}, {"abc", 36}, {"1.4", 36}, {"0.6", 36}, {"1e9", 36}, {"nan", 36}, {"1.5x", 54}};
     for (size_t i = 0; i < sizeof c / sizeof *c; i++) CHECK(vkrs_parse(c[i].s) == c[i].q, "parse(%s) = %u, want %u", c[i].s ? c[i].s : "NULL", vkrs_parse(c[i].s), c[i].q);
 }
 static void t_dim(void) {
-    CHECK(vkrs_dim(1920, 6) == 2880 && vkrs_dim(1080, 6) == 1620, "1.5x of 1920x1080");
-    CHECK(vkrs_dim(1280, 6) == 1920 && vkrs_dim(720, 6) == 1080, "1.5x of 1280x720 is the 1080p panel");
-    CHECK(vkrs_dim(1920, 3) == 1440 && vkrs_dim(1080, 3) == 810, "0.75x of 1920x1080");
-    CHECK(vkrs_dim(1600, 5) == 2000 && vkrs_dim(900, 5) == 1125, "1.25x of 1600x900");
-    CHECK(vkrs_dim(1, 2) == 1 && vkrs_dim(1, 3) == 1 && vkrs_dim(0, 8) == 1, "a side is at least 1");
-    CHECK(vkrs_dim(16384, 8) == 32768, "no overflow at the largest sides");
-    for (size_t k = 0; k < 6; k++) for (uint32_t v = 1; v < 5000; v++) {
+    uint32_t hd = vkrs_parse("810p-1080p"), qhd = vkrs_parse("810p-1440p");
+    CHECK(vkrs_dim(1440, hd) == 1920 && vkrs_dim(810, hd) == 1080, "exact 1080p");
+    CHECK(vkrs_dim(1440, qhd) == 2560 && vkrs_dim(810, qhd) == 1440, "exact 1440p");
+    CHECK(vkrs_matches(hd, 1440, 810) && !vkrs_matches(hd, 1920, 1080) && !vkrs_matches(qhd, 1440, 809), "selective resolution");
+    CHECK(vkrs_matches(vkrs_parse("2"), 1920, 1080) && vkrs_parse("810p-1080p?") == VKRS_ONE, "legacy and invalid modes");
+    CHECK(vkrs_bytes(1440 * 810 * 4, hd) == 1920 * 1080 * 4, "1080p bytes");
+    CHECK(vkrs_dim(1920, 54) == 2880 && vkrs_dim(1080, 54) == 1620, "1.5x of 1920x1080");
+    CHECK(vkrs_dim(1280, 54) == 1920 && vkrs_dim(720, 54) == 1080, "1.5x of 1280x720 is the 1080p panel");
+    CHECK(vkrs_dim(1920, 27) == 1440 && vkrs_dim(1080, 27) == 810, "0.75x of 1920x1080");
+    CHECK(vkrs_dim(1600, 45) == 2000 && vkrs_dim(900, 45) == 1125, "1.25x of 1600x900");
+    CHECK(vkrs_dim(1, 18) == 1 && vkrs_dim(1, 27) == 1 && vkrs_dim(0, 72) == 1, "a side is at least 1");
+    CHECK(vkrs_dim(16384, 72) == 32768, "no overflow at the largest sides");
+    for (size_t k = 0; k < NQ; k++) for (uint32_t v = 1; v < 5000; v++) {
         uint32_t d = vkrs_dim(v, QS[k]);
-        CHECK(d >= 1 && d == (v * QS[k] / 4 ? v * QS[k] / 4 : 1), "dim(%u, %u) = %u", v, QS[k], d);
-        if (QS[k] == 4) CHECK(d == v, "1x changes nothing: %u -> %u", v, d);
+        CHECK(d >= 1 && d == (v * QS[k] / VKRS_ONE ? v * QS[k] / VKRS_ONE : 1), "dim(%u, %u) = %u", v, QS[k], d);
+        if (QS[k] == VKRS_ONE) CHECK(d == v, "1x changes nothing: %u -> %u", v, d);
     }
-    CHECK(vkrs_bytes(1000, 6) == 2250 && vkrs_bytes(1000, 8) == 4000 && vkrs_bytes(1000, 2) == 250 && vkrs_bytes(1000, 4) == 1000, "bytes by the factor squared");
+    CHECK(vkrs_bytes(1000, 54) == 2250 && vkrs_bytes(1000, 72) == 4000 && vkrs_bytes(1000, 18) == 250 && vkrs_bytes(1000, 36) == 1000, "bytes by the factor squared");
 }
 static void t_px(void) {
-    CHECK(vkrs_px(0, 6) == 0 && vkrs_px(1, 6) == 1 && vkrs_px(2, 6) == 3 && vkrs_px(3, 6) == 4, "floor at 1.5x");
-    CHECK(vkrs_px(-1, 6) == -2 && vkrs_px(-2, 6) == -3 && vkrs_px(-1, 2) == -1 && vkrs_px(-4, 3) == -3, "floor toward minus infinity");
-    for (size_t k = 0; k < 6; k++) for (int64_t v = -3000; v < 3000; v++) {
+    CHECK(vkrs_px(0, 54) == 0 && vkrs_px(1, 54) == 1 && vkrs_px(2, 54) == 3 && vkrs_px(3, 54) == 4, "floor at 1.5x");
+    CHECK(vkrs_px(-1, 54) == -2 && vkrs_px(-2, 54) == -3 && vkrs_px(-1, 18) == -1 && vkrs_px(-4, 27) == -3, "floor toward minus infinity");
+    for (size_t k = 0; k < NQ; k++) for (int64_t v = -3000; v < 3000; v++) {
         int64_t p = vkrs_px(v, QS[k]);
-        CHECK(p * 4 <= v * (int64_t)QS[k] && (p + 1) * 4 > v * (int64_t)QS[k], "px(%lld, %u) = %lld is not the floor", (long long)v, QS[k], (long long)p);
+        CHECK(p * VKRS_ONE <= v * (int64_t)QS[k] && (p + 1) * VKRS_ONE > v * (int64_t)QS[k], "px(%lld, %u) = %lld is not the floor", (long long)v, QS[k], (long long)p);
         CHECK(vkrs_px(v + 1, QS[k]) >= p, "px is monotonic at %lld", (long long)v);
     }
 }
 // Spans that tile a side still tile it: no gap; an overlap only where a span was forced to one pixel
 static void t_tile(void) {
-    for (size_t k = 0; k < 6; k++) for (uint32_t side = 1; side <= 97; side++) for (uint32_t step = 1; step <= 9; step++) {
+    for (size_t k = 0; k < NQ; k++) for (uint32_t side = 1; side <= 97; side++) for (uint32_t step = 1; step <= 9; step++) {
         uint32_t q = QS[k], lim = vkrs_dim(side, q); int64_t prev = 0;
         for (uint32_t x = 0; x < side; x += step) {
             int64_t a = x, b = x + step > side ? side : x + step; vkrs_span(&a, &b, q);
             CHECK(a <= prev, "gap before [%u, +%u) of %u at q %u: %lld > %lld", x, step, side, q, (long long)a, (long long)prev);
             CHECK(b > a, "empty span at %u of %u, q %u", x, side, q);
-            if (q >= 4) CHECK(a == prev, "overlap at %u of %u, q %u", x, side, q);   // (at 1x and above nothing is forced: an exact tiling)
+            if (q >= VKRS_ONE) CHECK(a == prev, "overlap at %u of %u, q %u", x, side, q);   // (at 1x and above nothing is forced: an exact tiling)
             prev = b;
         }
-        CHECK(prev == (int64_t)lim || (vkrs_px(side, q) == 0 && prev == 1) || (q < 4 && prev <= (int64_t)lim + 1), "the spans of %u end at %lld, the image at %u (q %u)", side, (long long)prev, lim, q);
+        CHECK(prev == (int64_t)lim || (vkrs_px(side, q) == 0 && prev == 1) || (q < VKRS_ONE && prev <= (int64_t)lim + 1), "the spans of %u end at %lld, the image at %u (q %u)", side, (long long)prev, lim, q);
         int64_t a = 0, b = side; vkrs_span(&a, &b, q);
         CHECK(a == 0 && b == (int64_t)lim, "the whole side %u is [%lld, %lld), image %u (q %u)", side, (long long)a, (long long)b, lim, q);
     }
-    int64_t a = 5, b = 5; vkrs_span(&a, &b, 6); CHECK(b <= a, "an empty span stays empty");
-    a = 7; b = 3; vkrs_span(&a, &b, 2); CHECK(b <= a, "a negative span stays empty");
+    int64_t a = 5, b = 5; vkrs_span(&a, &b, 54); CHECK(b <= a, "an empty span stays empty");
+    a = 7; b = 3; vkrs_span(&a, &b, 18); CHECK(b <= a, "a negative span stays empty");
 }
 // A region inside the texture is inside the image, never empty
 static void t_region(void) {
-    for (size_t k = 0; k < 6; k++) for (uint32_t side = 1; side <= 40; side++) for (int32_t x = 0; x < (int32_t)side; x++) for (int32_t w = 1; x + w <= (int32_t)side; w++) {
+    for (size_t k = 0; k < NQ; k++) for (uint32_t side = 1; side <= 40; side++) for (int32_t x = 0; x < (int32_t)side; x++) for (int32_t w = 1; x + w <= (int32_t)side; w++) {
         uint32_t q = QS[k], lim = vkrs_dim(side, q); int32_t o = x, l = w;
         int ok = vkrs_region(&o, &l, side, q);
         CHECK(ok && o >= 0 && l >= 1 && (uint32_t)(o + l) <= lim, "region %d+%d of %u at q %u -> %d+%d of %u (%d)", x, w, side, q, o, l, lim, ok);
-        if (q == 4) CHECK(o == x && l == w, "1x changes a region: %d+%d -> %d+%d", x, w, o, l);
+        if (q == VKRS_ONE) CHECK(o == x && l == w, "1x changes a region: %d+%d -> %d+%d", x, w, o, l);
         if (x == 0 && w == (int32_t)side) CHECK(o == 0 && (uint32_t)l == lim, "the whole texture is not the whole image: %d+%d of %u", o, l, lim);
     }
-    int32_t o = 0, l = 0; CHECK(!vkrs_region(&o, &l, 16, 6), "an empty region");
-    o = 0; l = -4; CHECK(!vkrs_region(&o, &l, 16, 6), "a negative region");
+    int32_t o = 0, l = 0; CHECK(!vkrs_region(&o, &l, 16, 54), "an empty region");
+    o = 0; l = -4; CHECK(!vkrs_region(&o, &l, 16, 54), "a negative region");
     // A region that starts past the texture's last pixel has nothing inside at any factor (it was answered with the image's last pixel); one that starts on the last
     // pixel reaches the image's last pixel, and one that starts before pixel 0 keeps the part inside (below 1x it rounded to nothing)
-    for (size_t k = 0; k < 6; k++) for (uint32_t side = 1; side <= 40; side++) {
+    for (size_t k = 0; k < NQ; k++) for (uint32_t side = 1; side <= 40; side++) {
         o = (int32_t)side; l = 8; CHECK(!vkrs_region(&o, &l, side, QS[k]), "a region at %u of a side of %u is not refused (q %u)", side, side, QS[k]);
         o = (int32_t)side + 24; l = 1; CHECK(!vkrs_region(&o, &l, side, QS[k]), "a region past a side of %u is not refused (q %u)", side, QS[k]);
         o = (int32_t)side - 1; l = 8; CHECK(vkrs_region(&o, &l, side, QS[k]) && l >= 1 && o >= 0 && (uint32_t)(o + l) == vkrs_dim(side, QS[k]), "the last pixel of a side of %u is %d+%d of %u (q %u)", side, o, l, vkrs_dim(side, QS[k]), QS[k]);
         o = -3; l = 4; CHECK(vkrs_region(&o, &l, side, QS[k]) && o == 0 && l >= 1 && (uint32_t)l <= vkrs_dim(side, QS[k]), "a region from before the texture is cut at 0 (side %u, q %u)", side, QS[k]);
         o = -8; l = 8; CHECK(!vkrs_region(&o, &l, side, QS[k]), "a region that ends at 0 has nothing inside (side %u, q %u)", side, QS[k]);
     }
-    o = 1900; l = 40; { int ok = vkrs_region(&o, &l, 1920, 6); CHECK(!ok || (uint32_t)(o + l) <= 2880, "a region over the texture's edge is cut to the image: %d+%d", o, l); }
+    o = 1900; l = 40; { int ok = vkrs_region(&o, &l, 1920, 54); CHECK(!ok || (uint32_t)(o + l) <= 2880, "a region over the texture's edge is cut to the image: %d+%d", o, l); }
     // Two rectangles of one size at different offsets round to within a pixel of each other (vka_exec.c copy_t2t takes the smaller extent for a plain copy)
-    for (size_t k = 0; k < 6; k++) for (int32_t w = 1; w < 64; w++) for (int32_t x = 0; x < 16; x++) for (int32_t y = 0; y < 16; y++) {
+    for (size_t k = 0; k < NQ; k++) for (int32_t w = 1; w < 64; w++) for (int32_t x = 0; x < 16; x++) for (int32_t y = 0; y < 16; y++) {
         int32_t o1 = x, l1 = w, o2 = y, l2 = w; vkrs_region(&o1, &l1, 256, QS[k]); vkrs_region(&o2, &l2, 256, QS[k]);
         CHECK(l1 - l2 <= 1 && l2 - l1 <= 1, "sizes %d and %d of width %d at %d and %d (q %u)", l1, l2, w, x, y, QS[k]);
     }
 }
 static void t_deny(void) {
+    uint32_t hd = vkrs_parse("810p-1080p"), qhd = vkrs_parse("810p-1440p");
+    CHECK(vkrs_shape_ok(hd, 0, 1, 5, 1) && vkrs_shape_ok(qhd, 0, 1, 3, 1), "small colour arrays");
+    CHECK(!vkrs_shape_ok(hd, 1, 0, 5, 1) && !vkrs_shape_ok(hd, 0, 1, 3, 0), "invalid plain texture or layered depth");
+    CHECK(!vkrs_shape_ok(hd, 0, 1, 0, 1) && !vkrs_shape_ok(qhd, 0, 1, 9, 1), "array limits");
+    CHECK(!vkrs_shape_ok(vkrs_parse("2"), 0, 1, 3, 1) && vkrs_shape_ok(vkrs_parse("2"), 1, 0, 1, 1), "legacy modes");
     vkrs_deny *t = calloc(1, sizeof *t);
-    CHECK(vkrs_deny_find(t, 1280, 720, 37, 8) < 0, "an empty table denies");
-    CHECK(vkrs_deny_add(t, 1280, 720, 37, 8, 2) == 1 && t->n == 1, "first add");
-    CHECK(vkrs_deny_add(t, 1280, 720, 37, 8, 3) == 0 && t->n == 1 && t->e[0].why == 2, "the same shape is not added twice, its first reason stays");
-    CHECK(vkrs_deny_find(t, 1280, 720, 37, 8) == 0, "found");
-    CHECK(vkrs_deny_find(t, 1280, 720, 37, 0) < 0 && vkrs_deny_find(t, 1280, 720, 44, 8) < 0 && vkrs_deny_find(t, 1280, 721, 37, 8) < 0 && vkrs_deny_find(t, 1281, 720, 37, 8) < 0, "another shape is not denied");
-    for (uint32_t i = 1; i < VKRS_DENY_MAX; i++) CHECK(vkrs_deny_add(t, i, 1, 1, 0, 0) == 1, "add %u", i);
-    CHECK(t->n == VKRS_DENY_MAX && vkrs_deny_add(t, 9999, 9, 9, 9, 0) == -1 && t->n == VKRS_DENY_MAX, "a full table takes nothing more");
-    CHECK(vkrs_deny_add(t, 1280, 720, 37, 8, 0) == 0 && vkrs_deny_find(t, 255, 1, 1, 0) == 255, "a full table still finds what it holds");
+    CHECK(vkrs_deny_add(t, 1440, 810, 122, 12, 3, 0) == 1, "3-layer fallback");
+    CHECK(vkrs_deny_find(t, 1440, 810, 122, 12, 3) == 0 && vkrs_deny_find(t, 1440, 810, 122, 12, 1) < 0 &&
+          vkrs_deny_find(t, 1440, 810, 122, 12, 5) < 0, "a layer count must only deny its own shape");
+    t->n = 0;
+    CHECK(vkrs_deny_find(t, 1280, 720, 37, 8, 1) < 0, "an empty table denies");
+    CHECK(vkrs_deny_add(t, 1280, 720, 37, 8, 1, 2) == 1 && t->n == 1, "first add");
+    CHECK(vkrs_deny_add(t, 1280, 720, 37, 8, 1, 3) == 0 && t->n == 1 && t->e[0].why == 2, "the same shape is not added twice, its first reason stays");
+    CHECK(vkrs_deny_find(t, 1280, 720, 37, 8, 1) == 0, "found");
+    CHECK(vkrs_deny_find(t, 1280, 720, 37, 0, 1) < 0 && vkrs_deny_find(t, 1280, 720, 44, 8, 1) < 0 && vkrs_deny_find(t, 1280, 721, 37, 8, 1) < 0 && vkrs_deny_find(t, 1281, 720, 37, 8, 1) < 0, "another shape is not denied");
+    for (uint32_t i = 1; i < VKRS_DENY_MAX; i++) CHECK(vkrs_deny_add(t, i, 1, 1, 0, 1, 0) == 1, "add %u", i);
+    CHECK(t->n == VKRS_DENY_MAX && vkrs_deny_add(t, 9999, 9, 9, 9, 1, 0) == -1 && t->n == VKRS_DENY_MAX, "a full table takes nothing more");
+    CHECK(vkrs_deny_add(t, 1280, 720, 37, 8, 1, 0) == 0 && vkrs_deny_find(t, 255, 1, 1, 0, 1) == 255, "a full table still finds what it holds");
     free(t);
 }
 
@@ -187,7 +203,49 @@ static void t_fetch_bindings(void) {
     m.w[3] = 400; vkrs_spv_scan(m.w, m.n, 130, &fb); CHECK(fb.all && fb.n == VKRS_FB_MAX, "more bindings than the list holds: every texture counts (n %u)", fb.n);
 }
 
+static void t_operations(void) {
+    mod m; vkrs_fb fb; uint32_t f = FIRST_FREE;
+    base(&m, 130, 0);
+    fetch(&m, T_PSIMG2D, V_TEX, T_SIMG2D, T_IMG2D, f);
+    vkrs_spv_scan(m.w, m.n, 130, &fb);
+    CHECK(vkrs_ops(&fb, 7) == VKRS_FETCH && !vkrs_ops(&fb, 9), "fetch alone");
+    op(&m, 103, 4, (uint32_t)T_INT, f + 3, f + 1, (uint32_t)C_0);
+    op(&m, 71, 3, f + 10, 33u, 9u);
+    op(&m, 59, 3, (uint32_t)T_PSIMG2D, f + 10, 0u);
+    op(&m, 61, 3, (uint32_t)T_SIMG2D, f + 11, f + 10);
+    op(&m, 100, 3, (uint32_t)T_IMG2D, f + 12, f + 11);
+    op(&m, 104, 3, (uint32_t)T_INT, f + 13, f + 12);
+    vkrs_spv_scan(m.w, m.n, 130, &fb);
+    CHECK(!fb.all && vkrs_ops(&fb, 7) == (VKRS_FETCH | VKRS_SIZE_LOD) && vkrs_ops(&fb, 9) == VKRS_SIZE, "distinct binding operations");
+    op(&m, 100, 3, (uint32_t)T_IMG2D, f + 14, f + 90);
+    op(&m, 95, 4, (uint32_t)T_FLOAT, f + 15, f + 14, (uint32_t)C_0);
+    vkrs_spv_scan(m.w, m.n, 130, &fb);
+    CHECK(fb.all && vkrs_fb_has(&fb, 10) && !vkrs_ops(&fb, 10) && vkrs_ops(&fb, 9) == VKRS_SIZE, "unknown source never fabricates an operation");
+}
+static void t_window(void) {
+    vkrs_window s = {0};
+    for (unsigned i = 0; i < 300; i++) vkrs_window_next(&s, i);
+    CHECK(!s.left && !s.shots, "a long menu cannot trigger");
+    for (unsigned i = 300; i < 419; i++) { s.scene = 1; vkrs_window_next(&s, i); }
+    CHECK(!s.left && s.stable == 119, "needs 120 completed frames");
+    for (unsigned i = 419; i < 450; i++) vkrs_window_next(&s, i);
+    CHECK(!s.stable, "reset after scene gap");
+    unsigned count = 0;
+    for (unsigned i = 450; i < 1500; i++) {
+        s.scene = 1; vkrs_window_next(&s, i);
+        CHECK(!vkrs_window_next(&s, i), "duplicate frame");
+        if (s.left) {
+            CHECK((i >= 569 && i <= 571) || (i >= 929 && i <= 931), "unexpected sample %u", i);
+            count++;
+        }
+    }
+    CHECK(count == 6 && s.shots == 2, "two bounded bursts");
+    s = (vkrs_window){.started=1, .left=2, .frame=50, .shots=1};
+    vkrs_window_next(&s, 53);
+    CHECK(!s.left && s.shots == 1, "a discontinuity breaks a burst");
+}
 int main(void) {
+    t_operations(); t_window();
     t_parse(); t_dim(); t_px(); t_tile(); t_region(); t_deny(); t_scan(); t_fetch_bindings();   // PEANUTS: #734
     if (fails) { printf("t_android_resscale: %d FAILED\n", fails); return 1; }
     printf("t_android_resscale: ok\n");

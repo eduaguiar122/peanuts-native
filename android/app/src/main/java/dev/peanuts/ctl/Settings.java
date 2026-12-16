@@ -20,8 +20,8 @@ public final class Settings {
     static final List<String> MENU_LAYOUTS = Arrays.asList("two", "right", "bottom");   // PeanutsPrefs.LAYOUT_TWO, LAYOUT_RIGHT, LAYOUT_BOTTOM, in that order
     static final List<String> DISPLAYS = Arrays.asList("fit", "stretch", "fill");   // Game settings > Display, in its order (GameSettings.setDisplay)
     static final List<String> UPSCALERS = Arrays.asList("nearest", "bilinear", "fsr1", "native", "sgsr1");   // the order of the launcher's Upscaler list
-    static final String[] SCALES = {"0.5", "0.75", "1", "1.25", "1.5", "2"};
-    static final int[] QUARTERS = {2, 3, 4, 5, 6, 8};
+    static final String[] SCALES = {"0.5", "0.75", "1", "1.25", "1.5", "2", "810p-1080p", "810p-1440p"};
+    static final int[] SCALE_CODES = {2, 3, 4, 5, 6, 8, 1080, 1440};
     static final int[] GLOBAL_CAPS = {-1, 0, 60, 30, 20, 15};
 
     /** A checked change: the key, whether it is one game's, and the value to store (an Integer, a Boolean or a String; null: back to the default, one game's only) */
@@ -55,7 +55,7 @@ public final class Settings {
             case "res_scale": {
                 if (dflt && perGame) return new Change(k, true, null, "next_start");
                 String s = dflt ? "1" : v.endsWith("x") ? v.substring(0, v.length() - 1) : v;
-                for (int i = 0; i < SCALES.length; i++) if (SCALES[i].equals(s)) return new Change(k, perGame, QUARTERS[i], "next_start");
+                for (int i = 0; i < SCALES.length; i++) if (SCALES[i].equals(s)) return new Change(k, perGame, SCALE_CODES[i], "next_start");
                 throw bad(k, String.join(", ", SCALES) + " or default", v);
             }
             case "upscaler": {

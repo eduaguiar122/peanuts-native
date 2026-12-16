@@ -1,0 +1,109 @@
+package dev.nxnative.android;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.regex.*;
+import java.util.zip.*;
+
+// Pure Java. Build a filtered DiagKit v1 session from a single live run log.
+// Keep identifiers and derived numbers only. Never include unrelated log lines.
+final class TemporalArchive {
+    private static final int LIMIT=64*1024*1024, MAX_LINES=32000;
+    private static final Pattern EVENT=Pattern.compile("^.*?\\[vk] tdk: ([a-z_]+) ([a-zA-Z0-9_.,=+ /-]+)$");
+    private static final Pattern PAIR=Pattern.compile("([A-Za-z0-9_]+)=([A-Za-z0-9_.,+/-]+)");
+    static String quote(String value) {
+        StringBuilder out=new StringBuilder("\"");
+        for(int i=0;i<value.length();i++) {
+            char c=value.charAt(i);
+            if(c=='"' || c=='\\') out.append('\\');
+            out.append(c<32?' ':c);
+        }
+        return out.append('"').toString();
+    }
+    static String hex(byte[] bytes) {
+        StringBuilder out=new StringBuilder();
+        for(byte b:bytes) out.append(String.format(Locale.ROOT,"%02x",b&255));
+        return out.toString();
+    }
+    private static String object(Map<String,String> fields) {
+        StringJoiner o=new StringJoiner(",","{","}");
+        for(Map.Entry<String,String> kv:fields.entrySet()) o.add(quote(kv.getKey())+":"+quote(kv.getValue()));
+        return o.toString();
+    }
+    private static long number(Map<String,String> data,String key) {
+        try { return Long.parseLong(data.get(key)); } catch(NumberFormatException e) {return 0;}
+    }
+    private static void put(ZipOutputStream out,String name,String text) throws IOException {
+        out.putNextEntry(new ZipEntry(name));
+        out.write(text.getBytes(StandardCharsets.UTF_8));
+        out.closeEntry();
+    }
+    static String write(File source, File target, Map<String,String> meta) throws Exception {
+        long wall=System.currentTimeMillis()*1000000L, mono=System.nanoTime();
+        MessageDigest sha=MessageDigest.getInstance("SHA-256");
+        Map<String,Integer> counters=new TreeMap<>();
+        int[] frames=new int[5], poses=new int[5];
+        int records=0, bad=0, fieldsOk=0; boolean capped=false;
+        StringBuilder trace=new StringBuilder("{\"traceEvents\":[");
+        File tmp=File.createTempFile("tdk-",".part",target.getParentFile());
+        try {
+            try(ZipOutputStream out=new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)));
+                BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(source),StandardCharsets.UTF_8))) {
+                out.putNextEntry(new ZipEntry("logs.jsonl"));
+                int bytes=0;
+                for(String line;(line=in.readLine())!=null;) {
+                    if(line.startsWith("[nxlaunch] env PN_BUILD_ID=")) {
+                        String id=line.substring(line.indexOf('=')+1);
+                        if(id.matches("[0-9a-fA-F]{16,64}")) meta.put("game_build",id);
+                    }
+                    if(line.startsWith("[nxlaunch] GPU driver: ")) meta.put("gpu_driver",line.substring(23).split(" /| \\(/",2)[0]);
+                    if(line.startsWith("[nxlaunch] env DM_RES_SCALE=")) meta.put("scale",line.substring(line.indexOf('=')+1));
+                    if(!line.contains("[vk] tdk: ")) continue;
+                    Matcher m=EVENT.matcher(line);
+                    if(!m.matches() || line.length()>4096) { bad++; continue; }
+                    String kind=m.group(1);
+                    Map<String,String> fields=new LinkedHashMap<>();
+                    Matcher f=PAIR.matcher(m.group(2));
+                    while(f.find()) fields.put(f.group(1),f.group(2));
+                    long ns=number(fields,"ns");
+                    int phase=(int)number(fields,"phase");
+                    if(ns<=0 || phase<1 || phase>4 || !fields.containsKey("f")) {bad++;continue;}
+                    long tid=number(fields,"tid");
+                    String row="{\"schema_version\":1,\"sequence\":"+(records+1)+",\"timestamp_unix_ns\":"+(wall+ns-mono)+
+                        ",\"timestamp_steady_ns\":"+ns+",\"thread_id\":"+tid+",\"level\":\"INFO\",\"message\":\""+kind+
+                        "\",\"fields\":"+object(fields)+"}\n";
+                    byte[] data=row.getBytes(StandardCharsets.UTF_8);
+                    if(records>=MAX_LINES || bytes+data.length>LIMIT-1024*1024) { capped=true; break; }
+                    bytes+=data.length; records++; out.write(data); sha.update(data);
+                    counters.merge(kind,1,Integer::sum);
+                    if(kind.equals("pose") && "1".equals(fields.get("consensus"))) poses[phase]++;
+                    if(kind.equals("motion") && "ok".equals(fields.get("gate"))) fieldsOk++;
+                    if(kind.equals("frame")) {
+                        frames[phase]++;
+                        long us=number(fields,"elapsed_ns")/1000;
+                        if(trace.charAt(trace.length()-1)!='[') trace.append(',');
+                        trace.append("{\"name\":\"Replay interval ").append(phase)
+                            .append("\",\"cat\":\"temporal\",\"ph\":\"X\",\"pid\":1,\"tid\":").append(tid)
+                            .append(",\"ts\":").append(ns/1000-us).append(",\"dur\":").append(us).append('}');
+                    }
+                }
+                out.closeEntry();
+                if(records==0) throw new IOException("Nenhum evento do renderizador. Use Compartilhar log.");
+                meta.put("logs_sha256",hex(sha.digest()));
+                meta.put("session_id",target.getName());
+                StringJoiner metrics=new StringJoiner(",","{\"schema_version\":1,\"metrics\":[","]}");
+                counters.forEach((k,v)->metrics.add("{\"name\":\"tdk."+k+"\",\"description\":\"events\",\"type\":\"counter\",\"value\":"+v+"}"));
+                put(out,"metrics.json",metrics.toString());
+                put(out,"trace.json",trace.append("]}").toString());
+                put(out,"session.json","{\"schema_version\":1,\"temporal_schema\":5,\"metadata\":"+object(meta)+
+                    ",\"records\":"+records+",\"malformed\":"+bad+",\"truncated\":"+capped+
+                    ",\"frames_including_discovery\":"+Arrays.toString(frames)+",\"camera_fields_ok\":"+fieldsOk+",\"consensus\":"+Arrays.toString(poses)+"}");
+            }
+            if(tmp.length()>LIMIT || !tmp.renameTo(target)) throw new IOException("Falha ao gravar o ZIP");
+        } finally { tmp.delete(); }
+        return fieldsOk+" pares com vetores conferidos · matrizes por fase "+poses[1]+" / "+poses[2]+" / "+poses[3]+" / "+poses[4]+
+            (bad>0 || capped?" · captura parcial":"");
+    }
+}

@@ -168,6 +168,8 @@ void mtl_set_frame(uint64_t f) {
     }
 }
 uint64_t vka_frame(void) { return g_frame; }
+// Replay-thread diagnostics follow the recorded submission, even when NVN has queued more frames.
+uint64_t vka_temporal_frame(void) { return g_job_frame_set ? g_job_frame : g_frame; }
 void vka_exec_counts(uint64_t *ops, uint64_t *subs, uint64_t *rec_ns) { *ops = g_stat_ops; *subs = g_n_sub; *rec_ns = g_rec_ns; }
 void mtl_stats(uint64_t *passes, uint64_t *draws) { if (passes) *passes = g_stat_ops; if (draws) *draws = g_stat_draws; }
 void mtl_prepare(void) { vka_init(); }
@@ -817,6 +819,8 @@ static uint64_t sub_commit(uint64_t reserved, int has_sig, uint64_t signal) {
     g_hrec[fence % NHREC].sub_ns = now_ns();
     g_slot[(g_slot_i - 1) % NSLOT].fence = fence;
     if (vka_nan_on() || vka_texstats_on()) vka_nan_commit(fence);
+    vka_temporal_commit(fence, !r);
+    vka_diagkit_commit(fence, !r);
     vka_scratch_retire(fence);
     vka_memu_retire(fence);   // (mesh draws through compute: the submission's arena)
     if (r) {
@@ -1627,6 +1631,13 @@ static void dlss_eval(const p_dlss *o) {
             VLOG("DLSS stand-in: colour NVN format %#x (VkFormat %d, %s), output NVN format %#x (VkFormat %d, %s), flags %#x (%s, auto exposure %s), pre-exposure %.3f",
                  ct->d.format, s->f.vk, in_srgb ? "sRGB: read decoded" : "linear", ot->d.format, d->f.vk, enc ? "sRGB: written encoded" : "linear", o->flags,
                  o->flags & 1 ? "HDR" : "LDR", o->flags & 0x40 ? "on" : "off", o->pre_exposure); }
+    }
+    int tdk_phase=VKA_ENV("DM_VK_TDK",0);
+    if (tdk_phase>0 && tdk_phase<=4) {
+        static unsigned reports[4];
+        if (reports[tdk_phase-1]++<40) VLOG("tdk: native ns=%llu tid=%d phase=%d f=%llu size=%dx%d output=%dx%d depth=%d motion=%d jitter=%.7g,%.7g mvscale=%.7g,%.7g reset=%u",
+            (unsigned long long)now_ns(),(int)gettid(),tdk_phase,(unsigned long long)vka_temporal_frame(),iw,ih,ow,oh,!!o->tex[DLSS_DEPTH],!!o->tex[DLSS_MOTION],
+            o->jitter[0],o->jitter[1],o->mv[0],o->mv[1],(unsigned)o->reset);
     }
     if (mode == 4) {   // FSR 3.1 (vka_fsr3.c): its inputs as a copy record's rectangles; FSR 1 / bilinear when it cannot run
         p_dlss_t2t f = {0};

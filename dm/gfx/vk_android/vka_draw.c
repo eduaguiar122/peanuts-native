@@ -7,6 +7,7 @@
 // PEANUTS: transform feedback from the vertex stage is captured (vka_tf.c); from a geometry stage, or of an indirect draw, it is not (logged once)
 #if defined(__ANDROID__)
 #include "vka.h"
+#include "vka_rs_fetch.h"
 #include "vka_draw_range.h"   // PEANUTS: bounded draw ranges
 #include "vka_ub_defer.h"     // PEANUTS: coalesced inline uniform buffer updates
 static void fbl_pass_begin(void);   // PEANUTS: feedback loops (below, beside DY)
@@ -227,6 +228,32 @@ static VkDescriptorSet set_alloc(VkDescriptorSetLayout l) {
 }
 
 // ---------- The render pass ----------
+uint64_t vka_frame(void);
+static vkrs_window rs_window;
+static unsigned rs_passes, rs_compute;
+static uint64_t rs_draw0, rs_depth_draws;
+static int rs_scene_depth, rs_first_input;
+static void vt_frame(uint64_t frame);
+static void vt_open(vka_img *const images[9], const uint32_t levels[9], const uint32_t bases[9]);
+static void vt_end_pass(void);
+static int td_active, td_zwrite;
+static void td_begin(vka_img *const images[9], const uint32_t levels[9], const uint32_t bases[9]);
+static void td_end(void);
+static void rs_frame_note(void) {
+    uint64_t frame = vka_temporal_frame();
+    if (rs_window.started && frame == rs_window.frame) return;
+    if (rs_window.left)
+        VLOG("res scale: census end frame %llu scene=%u passes=%u compute_candidates=%u capped=%d",
+             (unsigned long long)rs_window.frame, rs_window.scene, rs_passes, rs_compute, rs_passes > 128 || rs_compute > 320);
+    if (!rs_window.started) VLOG("res scale: census armed (depth at guest resolution, 64 draws, 120 scene frames, two bursts of three)");
+    vkrs_window_next(&rs_window, frame);
+    vt_frame(frame);
+    rs_passes = rs_compute = 0; rs_depth_draws = 0;
+    if (frame && frame % 300 == 0 && rs_window.shots < 2)
+        VLOG("res scale: census status frame %llu qualified=%u gap=%u shots=%u", (unsigned long long)frame,
+             rs_window.stable, rs_window.gap, rs_window.shots);
+    if (rs_window.left) VLOG("res scale: census begin frame %llu shot=%u index=%u", (unsigned long long)frame, rs_window.shots, 4 - rs_window.left);
+}
 static struct {
     int on, classic; VkRect2D area; uint32_t full_w, full_h, layers, samples; int area_cut;   // classic: begun as a VkRenderPass (DM_VK_CLASSIC_RP); area_cut: area narrowed by DM_VK_RP_AREA
     uint32_t ncolor; VkFormat cf[8]; uint8_t ckind[8]; VkFormat df, sf;
@@ -460,6 +487,10 @@ void vka_rp_end(void) {
     vka_rcg_close();   // PEANUTS: DM_VK_RC_GPU: a conditional rendering begun in the pass ends in it, before the pending clears (which no render condition covers)
     if (PC.n) pc_flush();
     if (!R.on) return;
+    if (vkrs_selective(vka_rs_q) && rs_scene_depth) {
+        rs_depth_draws += g_draws - rs_draw0;   // tolerate a scene split over several render passes
+        if (rs_depth_draws >= 64) rs_window.scene = 1;
+    }
     if (g_zlog_pass && zlog_room()) VLOG("zlog pass %llu end", (unsigned long long)vka_n_rp);
     g_zlog_pass = 0;
     vka_oq_pass_end();   // an occlusion query active in the pass ends inside it
@@ -471,6 +502,8 @@ void vka_rp_end(void) {
     if (R.swrite) { src |= VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT; acc |= VK_ACCESS_SHADER_WRITE_BIT; }
     vka_barrier_stages(g_cb, src, acc, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT);
     // PEANUTS end
+    if (td_active) td_end();
+    if (vkrs_selective(vka_rs_q)) vt_end_pass();
     vka_xp_ts(g_cb, 1);
     bcrt_flush();        // block-compressed targets drawn through shadows: their blocks back (bcrt_attach)
     // PEANUTS begin: queue BC alias sync for colour targets using the pass's exact dirty write box (or full if cleared/unbounded)
@@ -617,6 +650,26 @@ static void rt_range(const vka_img *im, const view_t *v, int has_v, uint32_t *lv
     *nl = has_v && v->set_layers && v->nlayers ? v->nlayers : all - (*l0 < all ? *l0 : 0);
     if (*l0 + *nl > all) *nl = *l0 < all ? all - *l0 : 0;
 }
+// Snapshot only the views that actually opened, including repeated layers of one image. No readbacks.
+static void rs_pass_note(vka_img *const images[9], const uint32_t levels[9], const uint32_t bases[9], const vka_shader *fs) {
+    rs_frame_note();
+    rs_draw0 = g_draws; rs_first_input = 1;
+    rs_scene_depth = R.df && images[8] && vkrs_matches(vka_rs_q, images[8]->d.width, images[8]->d.height);
+    vt_open(images, levels, bases);
+    if (!rs_window.left || ++rs_passes > 128) return;
+    char views[768] = ""; size_t used = 0;
+    for (int j = 0; j < 9 && used < sizeof views; j++) {
+        const vka_img *im = images[j]; if (!im) continue;
+        uint32_t lv = levels[j], first = bases[j], count = j == 8 ? R.dnl : R.cnl[j];
+        VkExtent2D size = j == 8 ? R.dext : R.cext[j];
+        used += (size_t)snprintf(views + used, sizeof views - used, " %c%d=#%llu:vk%u:%ux%u:m%u:L%u+%u",
+            j == 8 ? 'D' : 'C', j == 8 ? 0 : j, (unsigned long long)im->serial,
+            (unsigned)(j == 8 ? im->f.vk : R.cf[j]), size.width, size.height, lv, first, count);
+    }
+    VLOG("res scale: census pass frame %llu p=%u first_fs=%016llx area=%ux%u scaled=%d truncated=%d%s",
+         (unsigned long long)rs_window.frame, rs_passes, fs ? (unsigned long long)fs->key : 0ULL,
+         R.area.extent.width, R.area.extent.height, R.rsc, used >= sizeof views, views);
+}
 // Whether a draw's scissor fits inside a narrowed renderArea (R.area_cut): a draw outside it ends the pass so the next one opens over its own area
 static p_set_rt g_miss_rt; static int g_miss_n;   // draws that did not fit a narrowed area, over the same targets: from the 2nd, those targets keep the full area for the rest of the submission (each of the ink map's ~600 occlusion queries has its own scissor, so narrowing again would end the pass for every one); a miss on another 16M-pixel target replaces the record
 static void rp_miss_reset(void) { g_miss_n = 0; }   // a new submission starts the count again (a later pass on those targets may narrow once more)
@@ -630,6 +683,29 @@ static int rp_area_fits(const p_scissor *sc, int has_sc, const vka_dstate *d, co
     if (rt && has_rt) { if (g_miss_n && rt_same(rt, 1, &g_miss_rt, 1)) g_miss_n++; else { g_miss_rt = *rt; g_miss_n = 1; } }
     return 0;
 }
+// Only the experimental modes. Record unique groups that use an array or force a fallback.
+// A single array may supply several attachments through different views. Log each view separately.
+static void rs_group(const p_set_rt *rt, vka_img *const *images, const int *slots, int count, int mixed) {
+    static char seen[24][576];
+    static unsigned used;
+    if (used == 24) return;
+    int array = 0;
+    for (int j = 0; j < count; j++) if (images[j]->layers > 1 && vkrs_matches(vka_rs_q, images[j]->d.width, images[j]->d.height)) array = 1;
+    if (!array && !mixed) return;
+    char line[sizeof seen[0]]; size_t len = 0;
+    for (int j = 0; j < count && len < sizeof line; j++) {
+        int i = slots[j]; vka_img *im = images[j]; uint32_t lv, first, layers;
+        if (i < 0) rt_range(im, &rt->dview, rt->has_dview, &lv, &first, &layers);
+        else rt_range(im, &rt->cview[i], rt->has_cview[i], &lv, &first, &layers);
+        len += (size_t)snprintf(line + len, sizeof line - len, " %c%d=#%llu vk%d %ux%u L%u+%u/%u", i < 0 ? 'D' : 'C', i < 0 ? 0 : i,
+            (unsigned long long)im->serial, im->f.vk, im->w, im->h, first, layers, im->layers);
+    }
+    for (unsigned j = 0; j < used; j++) if (!strcmp(seen[j], line)) return;
+    strcpy(seen[used++], line);
+    uint64_t vka_frame(void);
+    VLOG("res scale: group frame %llu %s (physical, base+count/total)%s", (unsigned long long)vka_frame(),
+         mixed ? "mixed before fallback" : images[0]->rsc ? "scaled" : "1x", line);
+}
 // PEANUTS begin: resolution scale (vka_tex.c vka_resscale.inc). The targets of a pass are all scaled or all at 1x: all scaled when each is scaled already or can be
 // (then those that are not yet are scaled here, their first use as a target), else every scaled one goes back to 1x for good (RS_WHY_PASS_MIX; a pass whose targets
 // differ in size would draw into a corner of the larger). Asked before a pass opens and before a clear of the bound targets measures its rectangle; an open pass
@@ -639,18 +715,22 @@ int vka_rp_rs(const p_set_rt *rt, int has_rt) {
     g_rs_forced = 0;
     if (!vka_rs_on() || !has_rt || !rt || !g_cb) return 0;
     if (R.on) return R.rsc;   // (the callers end a pass over other targets first)
-    vka_img *im[9]; int n = 0, all = 1, any = 0, could = 0, nc = rt->n < 8 ? rt->n : 8;
+    vka_img *im[9]; int slots[9], n = 0, all = 1, any = 0, could = 0, nc = rt->n < 8 ? rt->n : 8;
     for (int i = 0; i <= nc; i++) {
         const tex_t *t = i < nc ? rt->color[i] : rt->depth; vka_img *x = t ? vka_tex_get(t, g_cb) : NULL;
         if (!x) continue;
-        im[n++] = x;
+        slots[n] = i < nc ? i : -1; im[n++] = x;
         if (x->rsc) any = 1; else if (vka_tex_rs_can(x)) could = 1; else all = 0;
     }
+    if (n && !all && vkrs_selective(vka_rs_q)) rs_group(rt, im, slots, n, any || could);
     if (!n || (!any && !could)) return 0;      // nothing here is or can be scaled
     if (all && !could) return 1;               // all scaled already
     if (!all && !any) { g_rs_forced = 1; return 0; }
     if (PC.n) pc_flush();                      // clears waiting for these targets measured their rectangles at the scale the targets had
-    if (all) for (int i = 0; i < n; i++) if (!im[i]->rsc) { int r = vka_tex_rs_up(im[i], g_cb); if (r < 0) return -1; if (!r) { all = 0; break; } }
+    if (all) {
+        for (int i = 0; i < n; i++) if (!im[i]->rsc) { int r = vka_tex_rs_up(im[i], g_cb); if (r < 0) return -1; if (!r) { all = 0; break; } }
+        if (vkrs_selective(vka_rs_q)) rs_group(rt, im, slots, n, !all);
+    }
     if (!all) { g_rs_forced = 1; for (int i = 0; i < n; i++) if (im[i]->rsc && !vka_tex_rs_down(im[i], g_cb, RS_WHY_PASS_MIX)) return -1; }
     return all;
 }
@@ -693,10 +773,10 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     // PEANUTS end
     VkRenderingAttachmentInfo ca[8], da = {0}, sa; uint32_t w = UINT32_MAX, h = UINT32_MAX, layers = UINT32_MAX, samples = 0;
     vka_img *fb_im[9]; uint32_t fb_lv[9]; int nfb = 0;   // the attachments' images and levels (vka_tex_feedback)
-    vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_nl[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer
+    vka_img *s_im[9] = {0}; uint32_t s_lv[9] = {0}, s_nl[9] = {0}, s_base[9] = {0};   // per colour slot and the depth / stencil target (8): for a classic pass's framebuffer
     memset(&R, 0, sizeof R);
     if (has_rt) R.rt = *rt; R.has_rt = has_rt;
-    R.rsc = rs; R.rsf = rs ? vka_rs_q / 4.0f : 1.0f;   // PEANUTS: (DM_RES_SCALE)
+    R.rsc = rs; R.rsf = rs ? vkrs_factor(vka_rs_q) : 1.0f;   // PEANUTS: (DM_RES_SCALE)
     int n = has_rt ? (rt->n < 8 ? rt->n : 8) : 0;
     for (int i = 0; i < n; i++) {
         ca[i] = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
@@ -731,7 +811,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
         vka_tex_own(im, g_cb);   // (a zero-shared image gets memory of its own before it is drawn into: no pass is open here)
         VkImageView v = vka_view(im, f.view, nl > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT, lv, 1, l0, nl, NULL);
         if (!v) continue;
-        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_nl[i] = nl;
+        ca[i].imageView = v; R.cf[i] = f.view; R.ckind[i] = f.kind; R.catt[i] = im; samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[i] = im; s_lv[i] = lv; s_base[i] = l0; s_nl[i] = nl;
         R.cim[R.nci] = im; R.clv[R.nci] = lv; R.cl0[R.nci] = l0; R.cnl_ci[R.nci++] = nl;   // PEANUTS: cnl_ci
         rt_peek("colour", i, t, im, lv, l0, nl);
         uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;
@@ -752,7 +832,7 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
                 da = (VkRenderingAttachmentInfo){VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = v, .imageLayout = VK_IMAGE_LAYOUT_GENERAL, .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
                 if (im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) { dp = &da; R.df = im->f.vk; }
                 if (im->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) { sp = &da; R.sf = im->f.vk; }
-                samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[8] = im; s_lv[8] = lv; s_nl[8] = nl;
+                samples = im->samples; fb_im[nfb] = im; fb_lv[nfb++] = lv; s_im[8] = im; s_lv[8] = lv; s_base[8] = l0; s_nl[8] = nl;
                 uint32_t lw = im->w >> lv ? im->w >> lv : 1, lh = im->h >> lv ? im->h >> lv : 1;
                 R.dnl = nl; R.dext = (VkExtent2D){lw, lh};
                 rt_peek("depth", 0, rt->depth, im, lv, l0, nl);
@@ -860,6 +940,12 @@ static int rp_begin(const p_set_rt *rt, int has_rt, const p_scissor *sc, int has
     if (!R.classic) vk.vkCmdBeginRendering(g_cb, &ri);
     R.on = 1; vka_n_rp++; if (g_dyn_filter == 2) vka_dyn_invalidate();   // DM_VK_DYN_FILTER=2: the dynamic state set again at each pass (bisect)
     else if (VKA_ENV("DM_VK_DS_PASS", 1)) ds_forget();   // PEANUTS(upstream-candidate): the depth / stencil state set again in each pass (ds_forget)
+    td_begin(s_im, s_lv, s_base);
+    if (td_active) {
+        td_zwrite = dp && dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR;
+        for (int k=0;k<nlate;k++) if (late[k]->asp & VK_IMAGE_ASPECT_DEPTH_BIT) td_zwrite=1;
+    }
+    if (vkrs_selective(vka_rs_q)) rs_pass_note(s_im, s_lv, s_base, sh ? sh[1] : NULL);
     g_zdir = 0;
     if (dp) { g_zs.npb++; if (dp->loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) g_zs.nlc++; for (int k = 0; k < nlate; k++) if (late[k]->asp & VK_IMAGE_ASPECT_DEPTH_BIT) g_zs.ncl++; }
     // PEANUTS: a depth or stencil clear at the pass's begin is a write of the pass (vka_dfeed_split)
@@ -963,6 +1049,7 @@ int vka_rp_clear(const p_set_rt *rt, int has_rt, const vka_dstate *d, const vka_
     vka_oq_pass_end();   // a clear adds no samples on NVN: outside any occlusion query (the next draw begins another)
     if (ci >= 0) R.bc_full = 1;   // PEANUTS: in-pass colour clear marks pass full for BC alias sync
     vk.vkCmdClearAttachments(g_cb, 1, &ca, 1, &cr);
+    if (td_active && (c->asp & VK_IMAGE_ASPECT_DEPTH_BIT)) td_zwrite=1;
     if (c->asp & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) R.dwrote = 1;   // PEANUTS: (vka_dfeed_split)
     if (c->asp & VK_IMAGE_ASPECT_DEPTH_BIT) { g_zs.ncl++; if (g_zlog_pass && zlog_room()) VLOG("zlog depth clear inside pass %llu: %.6f at %d,%d %ux%u", (unsigned long long)vka_n_rp, c->in.depthStencil.depth, rc.offset.x, rc.offset.y, rc.extent.width, rc.extent.height); }
     return 1;
@@ -1480,7 +1567,7 @@ typedef struct { VkBuffer buf; VkDeviceSize off; } c0_at;
 static struct { int valid; vka_span s; uint64_t k[3]; uint8_t b[DMSH_DRV_SIZE]; } g_dm[VKA_NSTAGE][3];   // k: what the bytes were filled from (drv_key)
 static struct { int valid; vka_gmem_gen_t gen; vka_span s; } g_gm;   // PEANUTS: segment + sparse pair gen
 static struct { int valid; uint32_t ref; vka_span s; } g_sm_ref;   // the support buffer with the alpha test's reference (stage_writes)
-static struct { int valid, alpha; uint32_t ref; float rs0, v; vka_span s; } g_sm_rs;   // PEANUTS: the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
+static struct { int valid, alpha; uint32_t ref, mask; float rs0, v; vka_span s; } g_sm_rs;   // PEANUTS: the support buffer with the resolution scale in it (rs_support), kept as g_sm_ref is
 static int g_drv_memo = 1, g_drv_stamp = 1; static uint64_t g_dm_hit, g_dm_miss, g_dm_stamp;
 static void drv_memo_reset(void) { for (int st = 0; st < VKA_NSTAGE; st++) for (int b = 0; b < 3; b++) g_dm[st][b].valid = 0; g_gm.valid = 0; g_sm_ref.valid = 0; g_sm_rs.valid = 0; /* PEANUTS: g_sm_rs */ g_drv_memo = VKA_ENV("DM_VK_DRV_MEMO", 1); g_drv_stamp = VKA_ENV("DM_VK_DRV_STAMP", 1); }
 // What a graphics stage's segment is filled from (vka_bind.c vka_drv_fill), as stamps and values: c0 from the stage's storage buffers, the base instance and the sample
@@ -1874,17 +1961,40 @@ static VkBufferView tbuf_view(const vka_shader *sh, int tid, const vka_res *r, i
 // stage's plain 2D textures it fetches from or sizes are scaled images (the entries of textures it only samples are not read) and stays 1 when none is (rs_fetch_fix makes it one or the other); negative in a pixel shader whose pass and textures are
 // one size, which makes the helper fetch the pixel's own texel instead of every other one. Only shaders that read those entries are looked at (vka_shader.rs_fetch)
 static struct { uint8_t tx; uint32_t w, h; } g_rsx[VKA_NSTAGE];   // per stage, from rs_fetch_fix: its fetched 2D textures are scaled images, and their size when they have one size
-static int rs_support(const vka_dstate *d, int st, const vka_shader *sh, VkDescriptorBufferInfo *bi) {   // 1 = *bi is a support buffer with the scale in it
-    float f = vka_rs_q / 4.0f, rs0 = st == 1 && R.on && R.rsc ? f : 1.0f, v = 0;
+static int rs_support(const vka_dstate *d, int st, const vka_shader *sh, const vka_res *r, int n, VkDescriptorBufferInfo *bi) {   // 1 = *bi is a support buffer with the scale in it
+    float f = vkrs_factor(vka_rs_q), rs0 = st == 1 && R.on && R.rsc ? f : 1.0f, v = 0;
     if (g_rsx[st].tx) v = st == 1 && rs0 != 1.0f && g_rsx[st].w == R.full_w && g_rsx[st].h == R.full_h ? -f : f;
-    if (rs0 == 1.0f && !v) return 0;
+    // Take the final scale after pass reconciliation. Snapshot only, never create a texture here.
+    uint32_t mask = 0;
+    if (sh->rs_direct) {
+        for (int i = 0; i < n; i++) {
+            if (r[i].what != VKA_R_TEX || r[i].tid <= 0) continue;
+            int j = vkrs_slot(&sh->rs_fb, r[i].binding);
+            vka_rs_input x;
+            if (j >= 0 && vka_tex_rs_input(r[i].tid, &x) && vkrs_matches(vka_rs_q, x.w, x.h) &&
+                x.physical_w == vkrs_dim(x.w, vka_rs_q) && x.physical_h == vkrs_dim(x.h, vka_rs_q)) mask |= 1u << j;
+        }
+        if (mask) {
+            static uint64_t seen[32];
+            static unsigned notes;
+            unsigned j = 0; while (j < notes && seen[j] != sh->key) j++;
+            if (j == notes && notes < 32) {
+                seen[notes++] = sh->key;
+                VLOG("res scale: direct fetch frame %llu shader=%016llx scaled_mask=%#x bindings=%u target=%.3f",
+                     (unsigned long long)vka_frame(), (unsigned long long)sh->key, mask, sh->rs_fb.n, rs0);
+            }
+        }
+    }
+    if (rs0 == 1.0f && !v && !mask) return 0;
     int alpha = st == 1 && (sh->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS; uint32_t ref = 0;
     if (alpha) memcpy(&ref, &d->alpha_ref, 4);   // word 0: the alpha test's reference, as below
-    if (g_drv_memo && g_sm_rs.valid && g_sm_rs.alpha == alpha && g_sm_rs.ref == ref && g_sm_rs.rs0 == rs0 && g_sm_rs.v == v) { *bi = (VkDescriptorBufferInfo){g_sm_rs.s.buf, g_sm_rs.s.off, VKA_SUPPORT_SIZE}; return 1; }
-    vka_span s; if (!vka_scratch(VKA_SUPPORT_SIZE, V.ub_align, &s)) return 0;
+    if (g_drv_memo && g_sm_rs.valid && g_sm_rs.mask == mask && g_sm_rs.alpha == alpha && g_sm_rs.ref == ref && g_sm_rs.rs0 == rs0 && g_sm_rs.v == v) { *bi = (VkDescriptorBufferInfo){g_sm_rs.s.buf, g_sm_rs.s.off, VKA_SUPPORT_SIZE}; return 1; }
+    vka_span s; if (!vka_scratch(VKA_SUPPORT_SIZE, V.ub_align, &s)) return -1;
     memcpy(s.ptr, g_support.ptr, VKA_SUPPORT_SIZE); if (alpha) memcpy(s.ptr, &ref, 4);
     memcpy(s.ptr + 192, &rs0, 4);
     if (v != 0) for (int i = 1; i < 73; i++) memcpy(s.ptr + 192 + 16 * i, &v, 4);
+    for (uint32_t bits = mask; bits; bits &= bits - 1) memcpy(s.ptr + 192 + 16 * (VKRS_FIRST_SLOT + __builtin_ctz(bits)), &f, 4);
+    g_sm_rs.mask = mask;
     g_sm_rs.valid = 1; g_sm_rs.alpha = alpha; g_sm_rs.ref = ref; g_sm_rs.rs0 = rs0; g_sm_rs.v = v; g_sm_rs.s = s;
     *bi = (VkDescriptorBufferInfo){s.buf, s.off, VKA_SUPPORT_SIZE};
     return 1;
@@ -1943,7 +2053,11 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
                 break;
             case VKA_R_C1: if (sh->c1_len) *bi = (VkDescriptorBufferInfo){sh->c1.buf, sh->c1.off, (sh->c1_len + 15) & ~(VkDeviceSize)15}; else ok = 0; break;
             case VKA_R_SUPPORT:
-                if (vka_rs_on() && rs_support(d, st, sh, bi)) break;   // PEANUTS: with the resolution scale in it (above)
+                if (vka_rs_on()) {
+                    int rs = rs_support(d, st, sh, r, n, bi);
+                    if (rs < 0) return 0;
+                    if (rs) break;
+                }   // PEANUTS: with the resolution scale in it (above)
                 if (st == 1 && (sh->e->flags & DMSH_VK_F_ALPHA_TEST) && d->color.alpha_func && d->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS) {   // word 0: the alpha test's reference
                     vka_span s;
                     if (g_drv_memo && g_sm_ref.valid && !memcmp(&g_sm_ref.ref, &d->alpha_ref, 4)) s = g_sm_ref.s;   // the same reference as the last alpha-tested draw: its copy (DM_VK_DRV_MEMO)
@@ -2040,6 +2154,8 @@ static int stage_writes(const vka_dstate *d, int st, const vka_shader *sh, const
 }
 // Each stage's bindings, walked once a draw or dispatch (walk_all): the images first used are made from them (make_images), then set 0 is written from them (bind_sets)
 static struct { int n[VKA_NSTAGE], pool[VKA_NSTAGE], has_rw_img; char why[VKA_NSTAGE][200]; vka_res r[VKA_NSTAGE][VKA_DESC_MAX]; } g_wk;   // PEANUTS: VKA_DESC_MAX; PEANUTS(upstream-candidate): has_rw_img
+#include "vka_temporal.inc"
+#include "vka_diagkit.inc"
 static void walk_all(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE]) {
     uint64_t t0_ = g_prof ? cntvct() : 0;
     vka_texu_elem = VKA_ENV("DM_VK_TEXU_ELEM", 1);   // see vka_bind.h (live, A/B)
@@ -2130,6 +2246,9 @@ static void tex_masks(vka_shader *const sh[VKA_NSTAGE], uint64_t tu[5], uint64_t
 // are the same word for word skips its push. Pushed descriptors stay bound across draws and pipeline binds while the layout stays
 // the same (Vulkan's pipeline layout compatibility); a new command buffer or a set bound in their place forgets them (vka_dyn_invalidate, bind_sets)
 static struct { uint64_t *w; size_t n, cap; } g_pd[2];
+#ifdef __ANDROID__
+static void tv_invalidate_push(void) { g_pd[1].n=0; }
+#endif
 static uint64_t g_pd_skip, g_pd_push, g_pd_skip_all, g_pd_push_all, g_pd_delta_w, g_pd_delta_all;
 // The replay statistics' line: driver segments bound again (DM_VK_DRV_MEMO) and pushes skipped since the last line
 void vka_drv_memo_stats(char *b, size_t n) {
@@ -2274,13 +2393,85 @@ static int bind_sets(const vka_dstate *d, vka_shader *const sh[VKA_NSTAGE], cons
     if (g_sets_dry) { g_dry_pool = any_pool; return 1; }   // DM_VK_INSTANCE: the writes only (sets_push binds them)
     return sets_push(lay, bp, any_pool);
 }
+// Locate possible scene composites without guessing which sampled image holds motion or whether a draw includes UI.
+// Sample a few frames periodically, once per shader and stage. Only metadata, no readback or new Vulkan work.
+static void rs_trace_inputs(const vka_shader *shader, int st) {
+    uint64_t vka_frame(void);
+    static struct { uint64_t key; int stage; } seen[32];
+    static unsigned count;
+    if (!shader) return;
+    if (st == 5) rs_frame_note();
+    // The first fragment candidate of a pass, and compute candidates before dispatch. Missing bindings are explicit.
+    if (rs_window.left && (st == 5 ? ++rs_compute <= 320 : rs_passes <= 128 && rs_first_input)) {
+        if (st != 5) rs_first_input = 0;
+        char refs[640] = ""; size_t len = 0; unsigned missing = 0;
+        for (int i = 0; i < g_wk.n[st]; i++) {
+            const vka_res *r = &g_wk.r[st][i]; vka_rs_input x;
+            if (r->what != VKA_R_TEX && r->what != VKA_R_IMG) continue;
+            if (len >= sizeof refs || !vka_tex_rs_input(r->tid, &x)) { missing++; continue; }
+            len += (size_t)snprintf(refs + len, sizeof refs - len, " %s%u=#%llu:vk%u:%ux%u",
+                r->what == VKA_R_TEX ? "tex" : "img", r->binding, (unsigned long long)x.serial, (unsigned)x.format, x.physical_w, x.physical_h);
+        }
+        VLOG("res scale: census inputs frame %llu p=%u cs=%u shader=%016llx missing=%u truncated=%d%s",
+            (unsigned long long)rs_window.frame, rs_passes, st == 5 ? rs_compute : 0, (unsigned long long)shader->key, missing, len >= sizeof refs, refs);
+    }
+    if (count >= 32 || vka_frame() % 120 >= 2) return;
+    vka_img *dst = st == 1 && R.ncolor ? R.catt[0] : NULL;
+    if (st == 1 && (!dst || dst->d.width != 1920 || dst->d.height != 1080)) return;
+    for (unsigned j = 0; j < count; j++) if (seen[j].key == shader->key && seen[j].stage == st) return;
+    char inputs[640] = ""; size_t used = 0; int found = 0;
+    for (int i = 0; i < g_wk.n[st]; i++) {
+        const vka_res *r = &g_wk.r[st][i];
+        vka_rs_input x;
+        if ((r->what != VKA_R_TEX && r->what != VKA_R_IMG) || !vka_tex_rs_input(r->tid, &x)) continue;
+        if (r->what == VKA_R_TEX && x.w == 1440 && x.h == 810) found = 1;
+        if (used < sizeof inputs) used += (size_t)snprintf(inputs + used, sizeof inputs - used, " %s%u=#%llu:%ux%u/%ux%u:vk%d",
+            r->what == VKA_R_TEX ? "tex" : "img", r->binding, (unsigned long long)x.serial, x.w, x.h, x.physical_w, x.physical_h, x.format);
+    }
+    if (!found) return;
+    seen[count].key = shader->key; seen[count++].stage = st;
+    VLOG("res scale: scene probe frame %llu %s shader %016llx attachment0 #%llu %ux%u vk%d bindings (serial:guest/physical:format)%s",
+         (unsigned long long)vka_frame(), st == 1 ? "fragment" : "compute", (unsigned long long)shader->key, dst ? (unsigned long long)dst->serial : 0ULL,
+         dst ? dst->w : 0, dst ? dst->h : 0, dst ? (int)dst->f.vk : 0, inputs);
+}
+// The base module's declared operations at this binding, not a claim that a shader branch ran.
+static void rs_binding_note(const vka_shader *s, int st, const vka_res *r, int repeated, uint64_t serial, int scaled, const char *why) {
+    static unsigned reports;
+    if (reports >= 64) return;
+    reports++;
+    unsigned ops = vkrs_ops(&s->rs_fb, r->binding);
+    VLOG("res scale: binding frame %llu reason=%s stage=%d shader=%016llx binding=%u serial=%llu scaled=%d array=%d ms=%d repeated=%d stage_helper=%d all=%d fetch=%d size_lod=%d size=%d",
+        (unsigned long long)vka_frame(), why, st, (unsigned long long)s->key, (unsigned)r->binding, (unsigned long long)serial,
+        scaled, !!(r->dim & DMSH_VK_DIM_ARRAY), !!(r->dim & DMSH_VK_DIM_MS), repeated, s->rs_fetch, s->rs_fb.all,
+        !!(ops & VKRS_FETCH), !!(ops & VKRS_SIZE_LOD), !!(ops & VKRS_SIZE));
+}
+// Pin unsupported direct pixel reads before rs_fetch_fix decides the support values for any stage.
+// Normalized sampling does not need a helper. Pool accesses with no direct texture ID cannot be resolved here.
+static int rs_pin_inputs(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) {
+    for (int st = 0; st < VKA_NSTAGE; st++) {
+        const vka_shader *s = sh[st];
+        if (!s || s->rs_direct || !s->rs_pixel || (st == 1 && d->rast_discard)) continue;
+        const vka_res *r = g_wk.r[st]; int n = g_wk.n[st];
+        for (int i = 0; i < n; i++) {
+            if (r[i].what != VKA_R_TEX || r[i].tid <= 0 || (r[i].dim & DMSH_VK_DIM_MASK) != 1 || !vkrs_fb_has(&s->rs_fb, r[i].binding)) continue;
+            int repeated = (i && r[i - 1].binding == r[i].binding) || (i + 1 < n && r[i + 1].binding == r[i].binding);
+            if (s->rs_fetch && !(r[i].dim & (DMSH_VK_DIM_ARRAY | DMSH_VK_DIM_MS)) && !repeated) continue;
+            uint64_t serial = 0;
+            int ok = vka_tex_rs_pin(r[i].tid, g_cb, s->key, &serial);
+            if (serial) rs_binding_note(s, st, &r[i], repeated, serial, 1, "pin");
+            if (ok < 0) { vka_rp_end(); ok = vka_tex_rs_pin(r[i].tid, g_cb, s->key, NULL); }
+            if (ok <= 0) { vka_rs_st.skip++; return 0; }
+        }
+    }
+    return 1;
+}
 // PEANUTS begin: resolution scale: the stages of this draw or dispatch whose shader fetches by pixel (vka_shader.rs_fetch): their plain 2D textures (not arrays, not
 // multisampled) that it fetches from or sizes by pixel (vka_shader.rs_fb; one it only samples reads right at any scale, #703) are all scaled images or none is, for
 // rs_support's one factor. A mix scales the scaled ones down for good (RS_WHY_FETCH_MIX), outside any pass.
 // After make_images (every image exists), from the walk
 static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) {
     for (int st = 0; st < VKA_NSTAGE; st++) {
-        const vka_shader *s = sh[st]; if (!s || !s->rs_fetch || (st == 1 && d->rast_discard)) continue;
+        const vka_shader *s = sh[st]; if (!s || s->rs_direct || !s->rs_fetch || (st == 1 && d->rast_discard)) continue;
         const vka_res *r = g_wk.r[st]; int n = g_wk.n[st], ns = 0, nu = 0, same = 1, mixed = 0; uint32_t w = 0, h = 0;
         for (int pass = 0; pass < 2; pass++) {
             ns = nu = 0; same = 1; w = h = 0;
@@ -2289,6 +2480,7 @@ static void rs_fetch_fix(vka_shader *const sh[VKA_NSTAGE], const vka_dstate *d) 
                 if ((i && r[i - 1].binding == r[i].binding) || (i + 1 < n && r[i + 1].binding == r[i].binding)) continue;                       // an array of textures: read without the helper
                 if (!vkrs_fb_has(&s->rs_fb, r[i].binding)) continue;                                                                                // only sampled by normalized coordinates: right at any scale (#703)
                 vka_img *im = vka_tex_id_img(r[i].tid, g_cb); if (!im) continue;
+                if (pass && vkrs_selective(vka_rs_q)) rs_binding_note(s, st, &r[i], 0, im->serial, im->rsc, "mix");
                 if (pass && im->rsc) { vka_rs_st.ctx_key = s->key; if (!vka_tex_rs_down(im, g_cb, RS_WHY_FETCH_MIX)) vka_rs_st.skip++; vka_rs_st.ctx_key = 0; }
                 if (im->rsc) { ns++; if (w && (w != im->w || h != im->h)) same = 0; w = im->w; h = im->h; } else nu++;
             }
@@ -3301,6 +3493,7 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
     }
     if (images_pending) { vka_rp_end(); make_images(d, sh, 0); }
     // PEANUTS end
+    if (vkrs_selective(vka_rs_q) && !rs_pin_inputs(sh, d)) { g_skipped++; return; }
     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
     if (R.on && R.bar_pending && bar_hazard(sh, d)) { g_bar_late++; vka_rp_end(); }   // the game barrier taken inside the pass is needed here: the pass ends (its full barrier) first
     if (R.on && UB.q.n && ub_hazard(d, sh, mesh, dw, di, mdi_n, mdi_st)) vka_rp_end();   // PEANUTS: bounded draw ranges
@@ -3352,6 +3545,8 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
         if (act == VKA_DREAD_KEEP) { if (V.fb_loop) R.dloop = 1; dloop_keep_note(sh[1]); }
         else R.dread = 1;
     }
+    if (vkrs_selective(vka_rs_q) && !d->rast_discard) rs_trace_inputs(sh[1], 1);
+    if (td_active && depth_writes_d(d)) td_zwrite=1;
     if (depth_writes(d)) R.dwrote = 1;   // PEANUTS: (vka_dfeed_split)
     if (!R.swrite && draw_writes(sh, d)) R.swrite = 1;   // (a game barrier in this pass from now on ends it: vka_rp_game_barrier)
     d->b.samples = R.samples;
@@ -3768,6 +3963,8 @@ static void draw_body(vka_dstate *d, const p_set_rt *rt, int has_rt, const p_sci
             inst_fast_arm(d, rt, has_rt, sc, has_sc, di, 1);
         } else { if (tfc) vka_tf_begin(g_cb); vk.vkCmdDrawIndexed(g_cb, (uint32_t)di->count, inst, 0, di->base_vertex, binst); if (tfc) vka_tf_end(g_cb); }   // PEANUTS: tfc: the transform feedback capture around it (vka_tf.c)
     }
+    if (td_active) td_draw(d,sh,dw,di);
+    if (vkrs_selective(vka_rs_q)) vt_draw(d, sh, dw, di);
     g_draws++;
     if (icand && !istart && !RUN.open) { if (inst_snap(&g_ia, p, i_ib, i_io, i_it, di, d)) g_ia.mark = vka_enc_total(); } else g_ia.valid = 0;   // a run may start from this draw
     PT(8);
@@ -4199,7 +4396,9 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
         make_sampled_images(sh, 0);
         bc_sync_reads(sh, 0, "dispatch sampled texture");   // (no pass is open: vka_rp_end above)
     }
+    if (vkrs_selective(vka_rs_q) && !rs_pin_inputs(sh, d)) { g_skipped++; return; }
     if (vka_rs_on()) rs_fetch_fix(sh, d);   // PEANUTS: DM_RES_SCALE: a shader that fetches by pixel sees its 2D textures at one scale
+    if (vkrs_selective(vka_rs_q)) rs_trace_inputs(sh[5], 5);
     if (g_do_nk || g_do_all) dobj_note(sh[5]->key, g_wk.r[5], g_wk.n[5]);   // DM_VK_DISP_OBJ (g_do_nk -1: not read yet)
     p = img_retype(sh[5], &lay, p);
     if (!p) { g_skipped++; g_skip_warm++; return; }   // PEANUTS: its retyped variant is being made in the background
@@ -4323,6 +4522,8 @@ void vka_dispatch(vka_dstate *d, const p_dispatch *dp) {
         VkCommandBuffer was = atomic_exchange(&vka_disp_pend, g_cb);
         if (was == g_cb) g_disp_saved++;   // the one the dispatch before this one left: never recorded
     }
+    if (td_active || VKA_ENV("DM_VK_TDK",0)) td_cs(sh[5]);
+    if (vkrs_selective(vka_rs_q)) vt_dispatch(sh[5], dp);
     vka_rw_point(g_cb, 'd', sh[5]->key, 0, 0);
     if (vka_nan_on()) {   // DM_VK_NANSCAN: the storage images this dispatch wrote
         vka_img *ims[32]; int m = 0;

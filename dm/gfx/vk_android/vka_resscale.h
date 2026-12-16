@@ -1,5 +1,5 @@
 // PEANUTS: new file. Resolution scale (DM_RES_SCALE, vka_resscale.inc "Resolution scale"): the arithmetic, free of Vulkan so the unit test
-// (dm/host/tests/t_android_resscale.c) can check it. The factor is kept in quarters (2 = 0.5x, 3 = 0.75x, 4 = 1x: off, 5 = 1.25x, 6 = 1.5x, 8 = 2x), so every size and
+// (dm/host/tests/t_android_resscale.c) can check it. The common denominator 36 covers quarters, thirds and ninths, so every size and
 // rectangle is integer arithmetic and the same on every device. A scaled image is the texture's size times the factor, rounded down, at least 1 a side; a rectangle the
 // game names in the texture's pixels (a scissor, a clear, a copy region, the present's crop) becomes the image's pixels by rounding both of its edges down, so two
 // rectangles that touch still touch and neither a gap nor a doubled row appears between them, and a rectangle that covers the texture covers the image exactly
@@ -9,19 +9,26 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { VKRS_ONE = 4 };   // the factor's unit: quarters
-// DM_RES_SCALE's value as quarters: one of the factors offered, else 1x (an unknown value changes nothing rather than guessing)
+// Keep the old Android preference codes (quarters) out of the pixel arithmetic.
+enum { VKRS_ONE = 36, VKRS_810_TO_1080 = 48, VKRS_810_TO_1440 = 64 };
+static inline int vkrs_selective(uint32_t q) { return q == VKRS_810_TO_1080 || q == VKRS_810_TO_1440; }
+static inline int vkrs_matches(uint32_t q, uint32_t w, uint32_t h) {
+    return !vkrs_selective(q) || (w == 1440 && h == 810);
+}
+static inline float vkrs_factor(uint32_t q) { return (float)q / VKRS_ONE; }
 static inline uint32_t vkrs_parse(const char *s) {
     if (!s || !*s) return VKRS_ONE;
+    if (!strcmp(s, "810p-1080p")) return VKRS_810_TO_1080;
+    if (!strcmp(s, "810p-1440p")) return VKRS_810_TO_1440;
     char *e = NULL; double v = strtod(s, &e);
     if (e == s || !(v > 0.0 && v < 16.0)) return VKRS_ONE;
     uint32_t q = (uint32_t)(v * 4.0 + 0.5); double d = v * 4.0 - q;
-    return d > -0.01 && d < 0.01 && (q == 2 || q == 3 || q == 5 || q == 6 || q == 8) ? q : VKRS_ONE;   // (1.4 is not 1.5)
+    return d > -0.01 && d < 0.01 && (q == 2 || q == 3 || q == 5 || q == 6 || q == 8) ? q * (VKRS_ONE / 4) : VKRS_ONE;
 }
 // An image side of a texture side v: rounded down, at least 1
-static inline uint32_t vkrs_dim(uint32_t v, uint32_t q) { uint64_t r = (uint64_t)v * q >> 2; return r ? (uint32_t)r : 1; }
+static inline uint32_t vkrs_dim(uint32_t v, uint32_t q) { uint64_t r = (uint64_t)v * q / VKRS_ONE; return r ? (uint32_t)r : 1; }
 // An edge at texture pixel v as the image's pixel: rounded down (toward minus infinity, for the negative origins a scissor may have)
-static inline int64_t vkrs_px(int64_t v, uint32_t q) { int64_t p = v * (int64_t)q; return p >= 0 ? p >> 2 : -((-p + 3) >> 2); }
+static inline int64_t vkrs_px(int64_t v, uint32_t q) { int64_t p = v * (int64_t)q; return p >= 0 ? p / VKRS_ONE : -((-p + VKRS_ONE - 1) / VKRS_ONE); }
 // The span [*x0, *x1) of texture pixels as image pixels: both edges rounded down; a span that was not empty keeps at least one pixel (0.5x of a 1-pixel scissor)
 static inline void vkrs_span(int64_t *x0, int64_t *x1, uint32_t q) {
     int64_t a = vkrs_px(*x0, q), b = vkrs_px(*x1, q);
@@ -44,22 +51,30 @@ static inline int vkrs_region(int32_t *off, int32_t *len, uint32_t side, uint32_
     return 1;
 }
 // The bytes a scaled image takes for one that takes `bytes` at 1x (an estimate before it is made: the memory limit's question)
-static inline uint64_t vkrs_bytes(uint64_t bytes, uint32_t q) { return bytes * q * q / 16; }
+static inline uint64_t vkrs_bytes(uint64_t bytes, uint32_t q) { return bytes * q * q / (VKRS_ONE * VKRS_ONE); }
 
-// Shapes that are not scaled again: a texture of this size, format and flags was scaled and then used in a way a scaled image does not take (vka_resscale.inc
+// Limit experimental array support to small colour attachments. Do not scale array indices or the number of layers.
+// The cache budget still applies to the total allocation. A single-layer array can also hold depth.
+enum { VKRS_MAX_COLOR_LAYERS = 8 };
+static inline int vkrs_shape_ok(uint32_t q, int plain, int array, uint32_t layers, int color) {
+    if (plain) return layers == 1;
+    return vkrs_selective(q) && array && layers && (layers == 1 || (color && layers <= VKRS_MAX_COLOR_LAYERS));
+}
+
+// Shapes that are not scaled again: a texture of this size, format, layer count and flags was scaled and then used in a way a scaled image does not take (vka_resscale.inc
 // rs_set_locked's reasons), so the next image of that shape is made at 1x and nothing changes scale back and forth. For the run; a full table denies nothing new
 // (the images then keep changing when the use comes again, each change logged)
 enum { VKRS_DENY_MAX = 256 };
-typedef struct { uint32_t w, h, fmt, flags; uint8_t why; } vkrs_shape;
+typedef struct { uint32_t w, h, fmt, flags, layers; uint8_t why; } vkrs_shape;
 typedef struct { uint32_t n; vkrs_shape e[VKRS_DENY_MAX]; } vkrs_deny;
-static inline int vkrs_deny_find(const vkrs_deny *t, uint32_t w, uint32_t h, uint32_t fmt, uint32_t flags) {
-    for (uint32_t i = 0; i < t->n; i++) if (t->e[i].w == w && t->e[i].h == h && t->e[i].fmt == fmt && t->e[i].flags == flags) return (int)i;
+static inline int vkrs_deny_find(const vkrs_deny *t, uint32_t w, uint32_t h, uint32_t fmt, uint32_t flags, uint32_t layers) {
+    for (uint32_t i = 0; i < t->n; i++) if (t->e[i].w == w && t->e[i].h == h && t->e[i].fmt == fmt && t->e[i].flags == flags && t->e[i].layers == layers) return (int)i;
     return -1;
 }
-static inline int vkrs_deny_add(vkrs_deny *t, uint32_t w, uint32_t h, uint32_t fmt, uint32_t flags, uint8_t why) {   // 1 = added, 0 = there already, -1 = full
-    if (vkrs_deny_find(t, w, h, fmt, flags) >= 0) return 0;
+static inline int vkrs_deny_add(vkrs_deny *t, uint32_t w, uint32_t h, uint32_t fmt, uint32_t flags, uint32_t layers, uint8_t why) {   // 1 = added, 0 = there already, -1 = full
+    if (vkrs_deny_find(t, w, h, fmt, flags, layers) >= 0) return 0;
     if (t->n == VKRS_DENY_MAX) return -1;
-    t->e[t->n++] = (vkrs_shape){w, h, fmt, flags, why};
+    t->e[t->n++] = (vkrs_shape){w, h, fmt, flags, layers, why};
     return 1;
 }
 
@@ -72,7 +87,31 @@ static inline int vkrs_deny_add(vkrs_deny *t, uint32_t w, uint32_t h, uint32_t f
 // samples by normalized coordinates reads right at any scale (#703: Digimon Story Time Stranger's lighting pass samples a 512x512 asset beside its scaled G-buffer).
 // all: such a fetch or query whose image comes from no variable with a binding, or more bindings than b holds: every 2D texture of the stage counts
 #define VKRS_FB_MAX 24
-typedef struct { uint16_t b[VKRS_FB_MAX]; uint8_t n, all; } vkrs_fb;
+// Bounded, passive sampling in the selective modes. Count completed scene frames, not draws or wall time.
+// A gap invalidates an in-progress burst. One retry window covers a later scene without a persistent marker.
+typedef struct { uint64_t frame; unsigned scene, stable, gap, shots, left, started; } vkrs_window;
+static inline int vkrs_window_next(vkrs_window *s, uint64_t frame) {
+    if (s->started && frame == s->frame) return 0;
+    if (!s->started || frame != s->frame + 1) {
+        s->stable = s->gap = s->left = 0;
+    } else {
+        if (s->scene) { s->stable++; s->gap = 0; }
+        else if (++s->gap > 30) s->stable = 0;
+        if (s->left) s->left--;
+        if (!s->left && s->shots < 2 && s->stable >= (s->shots ? 360u : 120u)) {
+            s->shots++; s->left = 3; s->stable = 0;
+        }
+    }
+    s->started = 1; s->frame = frame; s->scene = 0;
+    return 1;
+}
+// Static operations in the base module. An unresolved source remains conservative, even when some direct uses are known.
+enum { VKRS_FETCH = 1, VKRS_SIZE_LOD = 2, VKRS_SIZE = 4 };
+typedef struct { uint16_t b[VKRS_FB_MAX]; uint8_t ops[VKRS_FB_MAX], n, all; } vkrs_fb;
+static inline unsigned vkrs_ops(const vkrs_fb *f, uint32_t binding) {
+    for (uint32_t i = 0; i < f->n; i++) if (f->b[i] == binding) return f->ops[i];
+    return 0;
+}
 static inline int vkrs_fb_has(const vkrs_fb *f, uint32_t binding) {
     if (f->all) return 1;
     for (uint32_t i = 0; i < f->n; i++) if (f->b[i] == binding) return 1;
@@ -110,7 +149,15 @@ static inline unsigned vkrs_spv_scan(const uint32_t *w, size_t nw, uint32_t bind
             if (fb && op != 98 && n >= 4 && VKRS_OK(a[2]) && id[a[2]].dim1 == 2) {                          // a fetch or size query of a 2D image: its binding (the helpers' texture)   // PEANUTS: #734
                 uint32_t v = id[a[2]].src;
                 if (!v || !VKRS_OK(v - 1) || !id[v - 1].hasb || id[v - 1].set1 > 1) fb->all = 1;
-                else if (!vkrs_fb_has(fb, id[v - 1].bind)) { if (fb->n < VKRS_FB_MAX) fb->b[fb->n++] = (uint16_t)id[v - 1].bind; else fb->all = 1; }
+                else {
+                    uint32_t b = id[v - 1].bind, i = 0;
+                    while (i < fb->n && fb->b[i] != b) i++;
+                    if (i == VKRS_FB_MAX || b > UINT16_MAX) fb->all = 1;
+                    else {
+                        if (i == fb->n) { fb->b[i] = (uint16_t)b; fb->ops[i] = 0; fb->n++; }
+                        fb->ops[i] |= op == 95 ? VKRS_FETCH : op == 103 ? VKRS_SIZE_LOD : VKRS_SIZE;
+                    }
+                }
             }
             break;
         default: break;

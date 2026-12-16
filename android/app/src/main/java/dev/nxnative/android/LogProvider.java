@@ -40,7 +40,7 @@ public final class LogProvider extends ContentProvider {
 
     private File file(Uri uri) throws FileNotFoundException {
         String n = uri.getLastPathSegment();
-        if (n == null || n.contains("/") || !(n.endsWith(".log") || n.endsWith(DIGEST))) throw new FileNotFoundException(String.valueOf(uri));
+        if (n == null || n.contains("/") || !(n.endsWith(".log") || n.endsWith(DIGEST) || temporal(n))) throw new FileNotFoundException(String.valueOf(uri));
         File f = new File(dir(getContext()), n);
         if (!f.isFile()) throw new FileNotFoundException(f.getPath());
         return f;
@@ -61,7 +61,8 @@ public final class LogProvider extends ContentProvider {
         return c;
     }
 
-    @Override public String getType(Uri uri) { return "text/plain"; }
+    private static boolean temporal(String n) { return n!=null && n.matches("TDK-[a-fA-F0-9]{16}-[0-9]{10,16}[.]zip"); }
+    @Override public String getType(Uri uri) { return temporal(uri.getLastPathSegment())?"application/zip":"text/plain"; }
     @Override public Uri insert(Uri uri, ContentValues v) { throw new UnsupportedOperationException(); }
     @Override public int delete(Uri uri, String s, String[] a) { throw new UnsupportedOperationException(); }
     @Override public int update(Uri uri, ContentValues v, String s, String[] a) { throw new UnsupportedOperationException(); }

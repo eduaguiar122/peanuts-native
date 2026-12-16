@@ -116,6 +116,9 @@ public final class InGamePanel {
             });
         });
         rows.add(controllersRow);
+        if (!BuildConfig.NX_RELEASE && a instanceof GameActivity)
+            rows.add(new GameMenu.Item("log", "Temporal DiagKit", false, () ->
+                menu.close(() -> TemporalDiagKit.open((GameActivity)a,id))));
         rows.add(new GameMenu.Item("log", "Share log", false, () -> menu.close(() -> shareLog(a, id, name))));
         GameMenu.Item stop = new GameMenu.Item("stop", "Stop the game", false, () -> {
             Native.note("stopped by the user");

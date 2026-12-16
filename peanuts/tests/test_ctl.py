@@ -330,6 +330,9 @@ class CtlTest(unittest.TestCase):
         self.assertEqual(self.set('res_scale', '2'), 'ok res_scale false 8 next_start')
         self.assertEqual(self.set('res_scale', 'default'), 'ok res_scale false 4 next_start')
         self.assertEqual(self.set('res_scale', 'default', own=True), 'ok res_scale true null next_start')
+        self.assertEqual(self.set('res_scale', '810p-1080p', own=True), 'ok res_scale true 1080 next_start')
+        self.assertEqual(self.set('res_scale', '810p-1440p'), 'ok res_scale false 1440 next_start')
+        self.assertEqual(self.set('res_scale', '810p-2160p'), 'bad bad_value')
         self.assertEqual(self.set('res_scale', '3'), 'bad bad_value')
         self.assertEqual(self.set('res_scale', '1.1'), 'bad bad_value')
         self.assertEqual([self.set('upscaler', v) for v in ('nearest', 'bilinear', 'fsr1', 'native', 'sgsr1')],

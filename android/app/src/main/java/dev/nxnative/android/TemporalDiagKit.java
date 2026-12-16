@@ -1,0 +1,81 @@
+package dev.nxnative.android;
+
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
+import java.io.File;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+final class TemporalDiagKit {
+    private static final Handler ui=new Handler(Looper.getMainLooper());
+    private static final String[] steps={"Câmera parada","Gire a câmera devagar","Mova o personagem com a câmera fixa","Combate com HUD"};
+    private static int sent;
+    private static boolean active, exporting;
+    private static File session;
+    private static void show(GameActivity a,String s) {Toast.makeText(a,s,Toast.LENGTH_LONG).show();}
+    static void open(GameActivity a,String id) {
+        AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("Temporal DiagKit");
+        if(active) dialog.setMessage("Captura em andamento. Volte ao jogo e aguarde as quatro fases.");
+        else if(exporting) dialog.setMessage("Preparando o ZIP…");
+        else {
+            dialog.setMessage((sent==0?"Teste de orientação e movimento de câmera na GPU. Use o pack existente. Em gameplay, use 1× e 30 FPS. Desative a geração de quadros. Siga os quatro avisos durante 30 segundos. Mantenha o jogo em primeiro plano.":"Fases solicitadas "+sent+" de 4. Para uma nova sequência, reinicie o jogo.")+
+                "\n\nO ZIP inclui vínculos Vulkan, dados do aparelho, hashes e análise dos módulos SPIR-V de base, estatísticas e matrizes candidatas. Sem imagens, saves ou memória bruta.");
+            if(sent<4) dialog.setPositiveButton(sent==0?"Iniciar":"Continuar",(d,w)->start(a,id));
+            if(sent>0) dialog.setNeutralButton("Compartilhar ZIP",(d,w)->share(a,id));
+        }
+        dialog.setNegativeButton("Voltar",null).show();
+    }
+    private static void start(GameActivity a,String id) {
+        if(active || sent>=4) return;
+        if(session==null) session=LogProvider.newest(a,id);
+        if(session==null || !a.live()) {show(a,"Log ou controle ao vivo indisponível.");return;}
+        active=true;
+        ui.postDelayed(()->next(a),550);
+    }
+    private static void next(GameActivity a) {
+        if(a.isDestroyed() || a.isFinishing() || !a.hasWindowFocus()) { active=false;return; }
+        if(sent==4) { active=false; show(a,"Abra Temporal DiagKit e escolha Compartilhar ZIP."); return; }
+        show(a,(sent+1)+"/4 · "+steps[sent]);
+        ui.postDelayed(()->{
+            if(a.isDestroyed() || !a.hasWindowFocus() || !a.temporalPhase(sent+1)) {
+                active=false;
+                if(!a.isDestroyed()) show(a,"Captura interrompida. Abra o kit para continuar.");
+                return;
+            }
+            sent++;
+            ui.postDelayed(()->next(a),4600);
+        },2400);
+    }
+    private static void share(GameActivity a,String id) {
+        if(session==null || exporting || active) return;
+        exporting=true;
+        new Thread(()->{
+            try {
+                File file=new File(LogProvider.dir(a),"TDK-"+id+"-"+System.currentTimeMillis()+".zip");
+                Map<String,String> meta=new LinkedHashMap<>();
+                meta.put("title_id",id); meta.put("device",Build.MODEL); meta.put("api",Integer.toString(Build.VERSION.SDK_INT));
+                meta.put("app",BuildConfig.VERSION_NAME); meta.put("commit",BuildConfig.NX_COMMIT);
+                meta.put("chain",BuildConfig.NX_DMSH_VK_CHAIN); meta.put("scale","1");
+                String status=TemporalArchive.write(session,file,meta);
+                ui.post(()->{
+                    exporting=false;
+                    if(a.isDestroyed() || a.isFinishing()) return;
+                    show(a,status);
+                    Uri uri=LogProvider.uri(file);
+                    Intent send=new Intent(Intent.ACTION_SEND).setType("application/zip").putExtra(Intent.EXTRA_STREAM,uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    send.setClipData(ClipData.newRawUri(file.getName(),uri));
+                    a.startActivity(Intent.createChooser(send,"Temporal DiagKit"));
+                });
+            } catch(Exception e) {
+                ui.post(()->{exporting=false; if(!a.isDestroyed()) show(a,"Falha na exportação. Use Share log.");});
+            }
+        },"tdk-export").start();
+    }
+}

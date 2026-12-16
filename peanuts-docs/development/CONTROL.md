@@ -253,7 +253,7 @@ sentence of "Pack not imported". Both dialogs stay on the screen, as after the B
 | Key | Values | For one game |
 |---|---|---|
 | `console_mode` | `docked`, `handheld`, `default` | yes; not for a game whose mode is fixed |
-| `res_scale` | `0.5`, `0.75`, `1`, `1.25`, `1.5`, `2`, `default` | yes; not for a game with its own Resolution rows |
+| `res_scale` | `0.5`, `0.75`, `1`, `1.25`, `1.5`, `2`, `810p-1080p`, `810p-1440p`, `default` | yes; not for a game with its own Resolution rows |
 | `upscaler` | `nearest`, `bilinear`, `fsr1`, `native`, `sgsr1` (one game: also `default`) | yes; not for a game on the DLSS stand-in or with Resolution presets |
 | `fps_cap` | `default`, `own`, supported numeric target. Limited profiles offer supported targets from 20/30/40/45/60/90/120, above 60 only up to the display's highest refresh rate (`message` says why). A profile with fps_limit_min 30 rejects 20; unsupported rates are rejected. The others offer 60/30/20/15, and 40/45 where the game's engine rows hold them (the same caps Game settings enables). Game owned uses the game's own pacing and requires restart when entering/leaving it. `default` uses 60 for adjustable profiles. | yes; native-only games accept `own`/`default` |
 | `overlay` | `on`, `off` | no |
@@ -264,6 +264,48 @@ sentence of "Pack not imported". Both dialogs stay on the screen, as after the B
 | `bottom_screen_games` | `android`, `stats`, `cover` | no. Settings › Library › Games without a companion: Android's own screen, the stats page or the game's cover |
 | `menu_layout` | `two`, `right`, `bottom` | no. How the in-game menus look, the launcher's question at its start (Two menus, One menu at the right, Bottom screen): once set, the question is not asked. `bottom` without a second screen shows the menu at the right, and `message` says so. A question already showing stays until it is closed |
 | `display` | `fit`, `stretch`, `fill`, `default` (Fit) | only for one game. `fill` only for a game whose Display offers Fill. When Fill is untested on the game, `message` says so |
+
+The experimental `810p-1080p` and `810p-1440p` modes also write bounded `res scale:` diagnostics in the run log.
+A `binding` line links a fallback candidate to the shader, descriptor and texture serial. The flags `fetch`,
+`size_lod` and `size` describe static SPIR-V uses in the base module. With `all=1`, an unresolved or excess
+binding required a conservative match. The flags do not say which branch ran. `stage_helper` covers the whole stage.
+
+Selective modes attempt independent factors for direct 2D and layered fragment fetches. A `direct fetch` line
+identifies the shader and the scaled mask in scan order. The renderer checks all variants before enabling the
+rewrite. It uses the existing support buffer, maps X/Y after the translator's helper and keeps the original layer.
+Unknown sources, descriptor arrays, unsupported fetch operands or size queries keep the fallback path.
+These factors are separate from the old per-stage fetch statistics. Other scale modes keep their usual behavior.
+
+A `census` starts after 120 frames with at least 64 draws across passes with 1440×810 guest depth. More than
+30 inactive frames reset this count. After another 360 qualifying frames a second census can start. Each records
+three consecutive frame numbers at most, with up to 128 render passes and 320 compute candidates per frame.
+Passes list attachment serials, view formats, physical extents, mips and layers. Inputs are snapshots of the first
+fragment candidate and compute candidates, not a full dependency graph. Check the begin/end pairs, scene flag,
+missing inputs and truncation before comparing frames.
+In these two experimental modes, each census also starts up to 32 frames of temporal diagnostics.
+The renderer checks up to 48 uniform buffers (up to 4 KiB each) for perspective transforms per frame
+and counts unique indexed draw matches. During the three census frames it tracks composition state,
+compute outputs and sparse 9×5 samples of up to 12 eligible stored attachment views per frame.
+Copies to coherent memory are summarized after submission completes. Extra GPU work can affect timing.
+The log contains derived projection values and sometimes a relative transform, draw metadata and
+aggregate sample statistics. It omits raw uniforms, addresses and individual pixel values from these probes.
+These are candidates only. An overlay score, a changing projection center or paired channels do not
+establish HUD, jitter or motion semantics. Run `python3 peanuts/scripts/analisar_temporal.py RUN.log` on
+one app run for a JSON summary. Missing events can reflect unsupported views, skipped draws or log loss.
+
+During the 32-frame windows, the first eligible depth-only pass can also record the first 256 bytes of up
+to 24 bound vertex uniform ranges into non-reused coherent staging. A completion callback compares
+the matrices across distinct shaders, then clears the captured uniform bytes. This probe is limited to
+single-layer, single-sample D24S8 at native physical extent, GEQUAL, top-left origin and a viewport
+starting at (0,0). It records a sparse depth and optional stencil grid in the active viewport.
+`temporal: pose` reports consensus and proposed Halton values. The rasterizer is unchanged.
+`temporal: reproj` compares only adjacent same-view snapshots with two common shader votes and
+reports predicted camera motion in pixels (previous minus current). These are hypotheses, including
+when the gate reports ok. They are never used for presentation. Returning to 1× disables both windows.
+
+The standalone Linux Vulkan test `sh dm/host/tests/temporal/run.sh` exercises a synthetic camera
+motion producer and the three GSR2 compute passes with alternating history. It requires Vulkan headers,
+an ICD with sampled and storage RGBA16F, glslc and spirv-val. This fixture is separate from Android.
 
 A value outside the list is `bad_value`, another key `unknown_key` (but `unsigned_kits`, `allow_unsigned_kits`, `unsigned_build_kits`,
 `unsigned_kit` and `accept_unsigned_kit` are `refused` by name: see below), a row the game does not have
