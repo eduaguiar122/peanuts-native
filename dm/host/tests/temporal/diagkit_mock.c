@@ -195,10 +195,13 @@ int main(int argc, char **argv){
                 continue;
             }
             vs.key=11;
+            // A sparse scene sorts another object's shader first in some
+            // frames: the profile's shader still draws in the same pass.
+            int other=trigger==3 && k%5==2;
             for(int j=0;j<10;j++) {
                 alternate[3]=trigger==2?2.f:1.f;
                 info.buffer=(VkBuffer)(j?alternate:m);
-                vs.key=11; di.ibuf=4+j;
+                vs.key=other && !j ? 13 : 11; di.ibuf=4+j;
                 td_draw(&d,sh,NULL,&di);
             }
             info.buffer=(VkBuffer)m;
@@ -265,8 +268,9 @@ int main(int argc, char **argv){
         return 0;
     }
     for(unsigned i=0;i<td_used;i++){
-        assert(td_queue[i].mask[0]==8 && td_queue[i].seen[0]==10);
         td_snapshot *s=&td_queue[i];
+        int other=s->job.v.shot==3 && s->job.v.frame%5==0;
+        assert(td_queue[i].mask[0]==8 && td_queue[i].seen[0]==(other?9:10));
         assert(s->flip_y && s->motion_pass==3 && s->confirmed==(s->job.v.frame%2==1));
         assert(s->job.n==2 && s->first==1 && s->last_write==2 && s->pass==3 && s->planes==2);
         assert(s->at_pass[1]==2 && s->submission[0]+1==s->submission[1] && s->depth_submit==s->submission[1]);

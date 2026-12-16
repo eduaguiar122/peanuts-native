@@ -2,7 +2,7 @@
 // snapshots until publication. No waits, guest writes, external layer or file I/O.
 #include "../../temporal/diagkit.h"
 #include <unistd.h>
-enum { TD_PREFIX=1024, TD_PRIMARY=TD_PREFIX*VP_BIND, TD_UB=2*TD_PRIMARY, TD_Z=TD_PATCH*TD_PATCH*4,
+enum { TD_SEEK=16, TD_PREFIX=1024, TD_PRIMARY=TD_PREFIX*VP_BIND, TD_UB=2*TD_PRIMARY, TD_Z=TD_PATCH*TD_PATCH*4,
        TD_STENCIL=TD_POINTS*TD_Z, TD_PLANES=2, TD_PLANE=(TD_STENCIL+TD_POINTS*4+15)&~15,
        TD_ANCHOR=TD_UB+TD_PLANES*TD_PLANE, TD_SIZE=TD_ANCHOR+TD_PLANE,
        TD_COUNT=TD_FRAMES*TD_PHASES };
@@ -311,14 +311,18 @@ static void td_draw(const vka_dstate *d,vka_shader *const sh[VKA_NSTAGE],const p
         if (td.matching || !td.sent) td_tmp.job.mismatch=1;
         td.narrow++; return;
     }
-    if (!td.pass.draws++) {
-        td.pass.shader=vs;
-        if (td.matching) {
-            td.selected=1; td.matched++;
-        } else if (tdw.step && !td.sent && td_like(td.target,td.pass)) {
-            td.selected=1; td.matched++; td_tmp.reverse=reverse; td_tmp.origin=vka_origin_ll(); td_tmp.flip_y=flip_y;
-            td_tmp.job.v.w=(unsigned)w; td_tmp.job.v.h=(unsigned)h;
-        }
+    // The pass keeps its first shader as its identity for the next profile.
+    // A sparse scene can sort another object first in some frames, so a
+    // measured frame takes the profile's pass at its first draw with the
+    // profile's shader, within the first TD_SEEK depth writes.
+    int first=!td.pass.draws++;
+    if (first) td.pass.shader=vs;
+    if (first && td.matching) {
+        td.selected=1; td.matched++;
+    } else if (!td.selected && !td.matching && tdw.step && !td.sent && td.pass.draws<=TD_SEEK &&
+               td_like(td.target,(td_pass){td.pass.w,td.pass.h,td.pass.fmt,td.pass.colors,0,vs})) {
+        td.selected=1; td.matched++; td_tmp.reverse=reverse; td_tmp.origin=vka_origin_ll(); td_tmp.flip_y=flip_y;
+        td_tmp.job.v.w=(unsigned)w; td_tmp.job.v.h=(unsigned)h;
     }
     if (!td.selected) return;
     if (td_tmp.flip_y!=flip_y) {
