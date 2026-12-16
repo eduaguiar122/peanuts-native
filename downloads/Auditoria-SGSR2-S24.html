@@ -1,0 +1,533 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Age of Calamity · onde o tempo do quadro está sendo gasto</title>
+<style>
+body{font:17px/1.55 system-ui,sans-serif;color:#182942;background:#f0f4f7;margin:0}
+main{max-width:960px;margin:auto;padding:clamp(14px,4vw,60px);background:white}
+h1{font-size:clamp(29px,4vw,46px);letter-spacing:-.03em;line-height:1.14;margin:.2em 0 .6em}
+h2{margin-top:2em;border-top:3px solid #0c776b;padding-top:16px;line-height:1.18;font-size:1.43em}h3{font-size:1.12em}
+a{color:#06685b;text-decoration-thickness:1px;text-underline-offset:3px}li{margin:.9em 0}ul,ol{padding-left:1.35em}
+table{border-collapse:collapse;font-size:.87em;display:block;overflow-x:auto;width:100%!important;font-variant-numeric:tabular-nums}
+td,th{white-space:nowrap;padding:9px;border-bottom:1px solid #cad8dc}th{color:white;background:#173758}tr:nth-child(even){background:#edf5f5}
+code{overflow-wrap:anywhere}main>p:first-of-type{color:#08655c}
+@media print{body{font-size:10pt}main{padding:0}table{font-size:8pt}td,th{padding:5px}th{color:black}h2,h3{break-after:avoid}li,table{break-inside:avoid}}
+</style></head><body><main><h1>Age of Calamity · onde o tempo do quadro
+está sendo gasto</h1><p><strong>Parecer de desempenho · Temporal DiagKit
+dev15 · Galaxy S24 Ultra · Adreno 750 · Turnip T31v2</strong></p>
+<p>O SGSR2 da dev15 roda sobre o trabalho original. Ele permite examinar
+uma imagem privada, mas ainda não economiza pixels do jogo. O primeiro
+investimento com potencial de melhorar inclusive o combate é reduzir o
+custo de preparação de texturas e retirar as leituras de diagnóstico do
+caminho normal. A conversão temporal precisa, em paralelo, passar a
+substituir trabalho real.</p>
+<p>Alvo de saída 1920×1080, 30 quadros reais/s em 60 Hz. Cada quadro tem
+33,33 ms e dois períodos de tela. A geração de quadros ficou desligada.
+As quatro fases da dev15 ocorreram em janelas que reportaram 60,07 Hz.
+As duas últimas janelas da sessão já indicam outra frequência. Elas
+ficam no CSV bruto, excluídas da comparação. Um indicador de frequência
+não certifica o instante de cada varredura física.</p>
+<h2 id="evidência-comparável">1 · Evidência comparável</h2>
+<p>A tabela usa janelas de cerca de 5 s, com a identificação do último
+quadro de cada uma. A coluna SGSR2 conta pares de origem encaminhados ao
+algoritmo no intervalo. A GPU os executa depois. As fases designam as
+ações solicitadas pelo aplicativo. Câmera, carga, temperatura e
+quantidade de desenhos variam. Não há ensaio pareado de ganho.</p>
+<table>
+<colgroup>
+<col style="width: 9%" />
+<col style="width: 12%" />
+<col style="width: 12%" />
+<col style="width: 12%" />
+<col style="width: 12%" />
+<col style="width: 12%" />
+<col style="width: 12%" />
+<col style="width: 12%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Build · fim</th>
+<th style="text-align: right;">FPS</th>
+<th style="text-align: right;">GPU p50 / p90</th>
+<th style="text-align: right;">Gravação / CPU</th>
+<th style="text-align: right;">Desenhos</th>
+<th style="text-align: right;">Texturas</th>
+<th style="text-align: right;">SGSR2</th>
+<th style="text-align: right;">MHz</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>14 · 2059</td>
+<td style="text-align: right;">27,4</td>
+<td style="text-align: right;">35,0 / 40,8</td>
+<td style="text-align: right;">23,0 / 21,0</td>
+<td style="text-align: right;">1608</td>
+<td style="text-align: right;">9,5</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="even">
+<td>14 · 2333</td>
+<td style="text-align: right;">27,3</td>
+<td style="text-align: right;">35,0 / 41,4</td>
+<td style="text-align: right;">25,9 / 22,0</td>
+<td style="text-align: right;">1001</td>
+<td style="text-align: right;">10,9</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="odd">
+<td>15 · 1476</td>
+<td style="text-align: right;">29,9</td>
+<td style="text-align: right;">18,0 / 21,9</td>
+<td style="text-align: right;">12,4 / 11,9</td>
+<td style="text-align: right;">1528</td>
+<td style="text-align: right;">3,8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">1000/1000</td>
+</tr>
+<tr class="even">
+<td>15 · 1606</td>
+<td style="text-align: right;">26,0</td>
+<td style="text-align: right;">15,6 / 18,1</td>
+<td style="text-align: right;">21,8 / 19,9</td>
+<td style="text-align: right;">1622</td>
+<td style="text-align: right;">4,3</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">1000/1000</td>
+</tr>
+<tr class="odd">
+<td>15 · 1756</td>
+<td style="text-align: right;">29,9</td>
+<td style="text-align: right;">15,8 / 18,8</td>
+<td style="text-align: right;">13,8 / 13,4</td>
+<td style="text-align: right;">1590</td>
+<td style="text-align: right;">4,5</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="even">
+<td>15 · 1881</td>
+<td style="text-align: right;">25,0</td>
+<td style="text-align: right;">26,4 / 31,6</td>
+<td style="text-align: right;">23,3 / 15,3</td>
+<td style="text-align: right;">1234</td>
+<td style="text-align: right;">6,2</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="odd">
+<td>15 · 2031</td>
+<td style="text-align: right;">29,8</td>
+<td style="text-align: right;">27,3 / 31,4</td>
+<td style="text-align: right;">16,2 / 15,6</td>
+<td style="text-align: right;">1315</td>
+<td style="text-align: right;">6,8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="even">
+<td>15 · 2167</td>
+<td style="text-align: right;">27,2</td>
+<td style="text-align: right;">35,0 / 37,8</td>
+<td style="text-align: right;">21,5 / 17,2</td>
+<td style="text-align: right;">1419</td>
+<td style="text-align: right;">8,2</td>
+<td style="text-align: right;">63</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="odd">
+<td>15 · 2315</td>
+<td style="text-align: right;">29,4</td>
+<td style="text-align: right;">25,4 / 30,3</td>
+<td style="text-align: right;">14,2 / 13,7</td>
+<td style="text-align: right;">1149</td>
+<td style="text-align: right;">5,7</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="even">
+<td>15 · 2456</td>
+<td style="text-align: right;">28,0</td>
+<td style="text-align: right;">32,8 / 40,4</td>
+<td style="text-align: right;">23,2 / 21,1</td>
+<td style="text-align: right;">1311</td>
+<td style="text-align: right;">9,8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+<tr class="odd">
+<td>15 · 2598</td>
+<td style="text-align: right;">28,3</td>
+<td style="text-align: right;">31,2 / 37,7</td>
+<td style="text-align: right;">25,1 / 20,6</td>
+<td style="text-align: right;">1296</td>
+<td style="text-align: right;">9,8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">366/366</td>
+</tr>
+</tbody>
+</table>
+<p>GPU mostra mediana e percentil 90 de tempo ocupado em ms. Gravação
+inclui bloqueios. CPU representa apenas o tempo na CPU da thread de
+replay. Os tempos do codificador, gravação e GPU se sobrepõem. Os MHz
+são leituras pontuais de clock e teto, sem integração no período. O
+contador de tempos da GPU chega com atraso em relação à gravação. Uma
+linha com zero pares continua podendo incluir diagnóstico, trabalho
+diferido ou transição de cena.</p>
+<ul>
+<li><strong>Início.</strong> Até 1606, 26 FPS com GPU p90 de apenas 18,1
+ms. No quadro 1523, o replay levou 597,9 ms, dos quais 582,5 ms na CPU.
+A GPU ficou 584,2 ms à espera da gravação. Instrumentar separadamente a
+criação de imagens e pipelines em <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tdk_sgsr_gpu.inc#L94-L147">ts_init</a>
+e a preparação do movimento. Pré-aquecer fora do primeiro quadro útil e
+comparar frio contra quente. O log ainda não atribui a pausa inteira à
+inicialização.</li>
+<li><strong>Personagem.</strong> Até 2167, faltaram 1,67 ms na mediana e
+4,47 ms no p90 para caber no orçamento de GPU. A espera por vaga de
+command buffer foi de 3,7 ms por quadro. Na janela até 2031 foi de 0,2
+ms. Houve 104 desenhos a mais por quadro e execução parcial da coleta. A
+subtração de medianas não mede o SGSR2.</li>
+<li><strong>Combate.</strong> Até 2456, faltaram 7,07 ms no p90 da GPU.
+Dos 63 pares, 52 mantiveram área menor e 11 mudaram de tamanho. O filtro
+bloqueou todos. Foram calculados 52 campos de movimento, mesmo sem
+SGSR2. A janela seguinte, sem novas poses, continuou com 9,8 ms de
+preparação e GPU p90 de 37,7 ms. Na dev14, que já coletava movimento, o
+mesmo tipo de lentidão precede a integração.</li>
+<li><strong>Relógios e energia.</strong> O teto reportado passou de 1000
+a 366 MHz, junto com mudança do estado térmico de 0 para 1. A <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_dev.c#L1241-L1275">política
+do fork</a> usa o p90 entre início da gravação e fim da GPU, sujeito à
+fila e à CPU. Neste kernel a política alterna entre o governador e o
+nível máximo permitido. O <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/peanuts/peanuts_gpufloor.c#L1-L13">reforço
+do KGSL</a> apareceu no log com intervalo mínimo de 8 ms. Um pedido de
+100% não mede utilização nem potência. Com p90 do intervalo em 68,8 e
+67,4 ms é plausível que a política continue pedindo máximo mesmo com
+esperas da CPU. Para separar consumo de tempo de processamento, comparar
+energia por quadro real e estabilidade sob o mesmo estado térmico. Não
+há medição de watts nem prova de uma causa térmica única.</li>
+</ul>
+<h2 id="cpu-e-reenvios-que-merecem-investigação-própria">2 · CPU e
+reenvios que merecem investigação própria</h2>
+<p>Na janela até 2456, 8,2 ms em desenhos e 9,8 ms em preparação somam
+18,0 dos 23,2 ms de gravação, 77,6% do tempo decorrido. A thread de
+replay usou 21,1 ms de CPU e o encoder, em paralelo, 11,6 ms. Dos 6,25
+µs amostrados por desenho, 2,67 µs vieram da preparação de conjuntos de
+descritores e 2,00 µs de imagens, passe e chave. Os 1,97 µs das escritas
+de imagens já entram nos descritores. O perfil já usa atualizações
+parciais. A prioridade é descobrir o que efetivamente mudou.</p>
+<p><strong>Uma evidência adicional aparece nas duas versões.</strong>
+Ambas registram o marco acumulado de 262.144 reenvios após escrita GPU.
+<a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tex.c#L5256-L5293">vka_tex_prepare</a>
+publica potências de dois após as primeiras oito ocorrências. Cada
+contador indica uma chamada ao caminho de reenvio. Não indica texturas
+únicas, custo em ms ou volume de bytes. As oito amostras iniciais
+alternam #9194 de 32×1 e #9190 de 256×1. Os intervalos de escrita
+associados têm 0x8000000 bytes, ou 128 MiB <strong>de
+cobertura</strong>, sem evidência de cópia integral dos 128 MiB.</p>
+<p><a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_draw.c#L2041-L2055">O
+vínculo de buffers com escrita possível</a> registra faixas para
+preservar coerência. <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tex.c#L1043-L1065">gw_add</a>
+já combina certos intervalos idênticos e <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tex.c#L1275-L1295">gw_content</a>
+mantém a sequência vista e as escritas pendentes. O registro de store
+sozinho não identifica o produtor. O contador de falhas de proteção de
+escrita chegou a 394.016 na dev15. Esse mecanismo é distinto das
+recargas após escrita da GPU e dos apenas oito reenvios por mudança de
+conteúdo do pool.</p>
+<p><strong>Experimento seguro.</strong> Medir separadamente busca por
+interseção, varredura das imagens, páginas sujas, preparação da tabela e
+envio. Agrupar por origem de escrita, tamanho de faixa, geração da
+imagem, fence concluído e bytes realmente enviados. Amostrar conteúdo
+idêntico somente em memória legível e já concluída, fora da medição de
+desempenho. Validar a lista proposta em paralelo contra a atual,
+incluindo aliasing, escritas parciais, destruição, reutilização e
+leitura entre escritas. Otimizar a busca ou agrupar operações somente
+quando o consumidor vir os mesmos bytes na mesma ordem. Preservar
+DM_VK_SB_GW e a proteção de páginas até haver prova.</p>
+<p>Há precedentes no próprio fork. Em <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_exec.c#L573-L585">Mario
+Kart World</a> evitar repetir a preparação ao retomar a mesma submissão
+reduziu o custo relatado de 6,8 para 3,9 ms em outro aparelho. <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_exec.c#L639">Essa
+guarda já existe</a>. Em <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tex.c#L3589-L3595">Splatoon
+Raiders</a>, o projeto restringiu o rastreamento ao identificar a fonte
+correta dos dados de um atlas. Os números desses jogos não são previsões
+para o S24.</p>
+<h2 id="trabalho-extra-do-temporal-diagkit">3 · Trabalho extra do
+Temporal DiagKit</h2>
+<p>No quadro 2081, o passe 51 escreve HDR #8907 em 1440×810. O 52 usa
+esse resultado para #9227 em 1920×1080. O 54 compõe a imagem para
+apresentação e o 56 apresenta sinal de HUD. Esses números identificam
+este quadro. Outros quadros mudam de numeração. A escala seletiva
+promoveu #9227 de 1440×810 para 1920×1080. Cerca de dois passes por
+quadro receberam a escala. O SGSR1 de apresentação registrou bypass
+porque a área ajustada já era 1920×1080.</p>
+<p><strong>Correção da orientação anterior.</strong> Não repetir a dev15
+a 1× como teste de economia do SGSR2. <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tdk_sgsr.inc#L17-L85">ts_draw
+e ts_end</a> exigem o leitor e a composição em 1920×1080. Remover a
+promoção de #9227 pode invalidar o reconhecimento. Separar primeiro
+tamanho físico, área ativa, origem, passo de linha, transformação UV e
+destino. No combate a área variou entre 1184×666 e 1360×765.</p>
+<p><a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tdk_motion.inc#L43-L58">tv_record</a>
+copia Z e <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tdk_sgsr.inc#L40-L63">ts_end</a>
+copia cor em condições específicas. <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tdk_motion.inc#L104-L129">tv_pump</a>
+exige confirmações anteriores. O resultado pode chegar tarde para o
+quadro original. <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tdk_sgsr_gpu.inc#L140-L185">ts_dispatch</a>
+executa três passes em imagens privadas e lê 144 regiões da saída. Ainda
+há <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_diagkit.inc#L366-L405">amostras
+esparsas de profundidade, stencil e UBO</a>.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Fase</th>
+<th style="text-align: right;">Regiões Z</th>
+<th style="text-align: right;">Eventos UBO</th>
+<th style="text-align: right;">Movimento</th>
+<th style="text-align: right;">SGSR2</th>
+<th style="text-align: right;">Aceitos</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Parada</td>
+<td style="text-align: right;">14400</td>
+<td style="text-align: right;">1261</td>
+<td style="text-align: right;">54</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">6</td>
+</tr>
+<tr class="even">
+<td>Giro</td>
+<td style="text-align: right;">14400</td>
+<td style="text-align: right;">1246</td>
+<td style="text-align: right;">55</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">10</td>
+</tr>
+<tr class="odd">
+<td>Personagem</td>
+<td style="text-align: right;">19710</td>
+<td style="text-align: right;">1295</td>
+<td style="text-align: right;">63</td>
+<td style="text-align: right;">63</td>
+<td style="text-align: right;">62</td>
+</tr>
+<tr class="even">
+<td>Combate</td>
+<td style="text-align: right;">19575</td>
+<td style="text-align: right;">1405</td>
+<td style="text-align: right;">52</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<p>O total de 68.085 regiões de Z vem de 1.513 planos × 45 regiões de
+9×9. Um comando pode conter várias regiões. As contagens excluem a cópia
+densa e o stencil. Os 5.207 eventos UBO não são uma contagem exata de
+cópias. Na fase de combate, só Z denso e campo de movimento correspondem
+a <strong>615.001.536 bytes lógicos</strong> nos 64 quadros com
+pose.</p>
+<h3 id="um-quadro-completo-uma-cópia-hdr-sem-reinício">Um quadro
+completo, uma cópia HDR, sem reinício</h3>
+<table>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Destino ou etapa</th>
+<th style="text-align: right;">Escritas nominais em bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Z e HDR, 4 bytes cada por pixel de
+entrada</td>
+<td style="text-align: right;">9.331.200</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Campo de movimento e confiança, 8 bytes
+por pixel</td>
+<td style="text-align: right;">9.331.200</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Convert, duas saídas RGBA16F a 810p</td>
+<td style="text-align: right;">18.662.400</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Activate, duas saídas RGBA16F a 810p</td>
+<td style="text-align: right;">18.662.400</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Upscale, histórico e saída RGBA16F a
+1080p</td>
+<td style="text-align: right;">33.177.600</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;"><strong>Total</strong></td>
+<td style="text-align: right;"><strong>89.164.800</strong></td>
+</tr>
+</tbody>
+</table>
+<p>O modelo conta um valor gravado por pixel de cada imagem ou campo.
+Exclui leituras, testemunhas, reinícios, alocação, repetições e trabalho
+do jogo. Se repetido 30 vezes por segundo, representa 2,675 GB/s de
+escritas lógicas. Compressão, cache e memória em blocos da GPU alteram o
+tráfego físico. Os quatro despachos 8×8 somam 87.480 grupos e 5.598.720
+invocações incluindo borda. O total nominal de imagens escritas pelos
+três passes nos 80 pares encaminhados é 5.640.192.000 bytes. Falhas de
+validação impedem tratá-lo como execução comprovada byte a byte.</p>
+<p>O <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/79f7e2828b7455277c8469ca8262ec6eabe383aa/peanuts-docs/reference/tdk15/audit/README.md">ensaio
+anterior</a> comparou armazenamento, uma métrica diferente. Compactar
+duas imagens de luminância em R32_UINT poupou 9.331.200 bytes de
+alocação lógica e preservou cinco quadros sintéticos no SwiftShader. A
+redução de escrita de luminância é 4.665.600 bytes por quadro completo.
+Revalidar no Turnip, inclusive a filtragem e o custo de
+desempacotar.</p>
+<h2 id="o-que-as-outras-integrações-fazem">4 · O que as outras
+integrações fazem</h2>
+<ul>
+<li><strong>Qualcomm.</strong> A <a
+href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/blob/60a13ff4bfa2eb4e5b293babbeccb9be9e4bfc4f/samples/sgsr2/code/main/application.cpp#L91-L98">amostra
+Vulkan</a> parte de 2/3 da dimensão de saída se não houver tamanho
+explícito. Ela mantém o HUD separado e <a
+href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/blob/60a13ff4bfa2eb4e5b293babbeccb9be9e4bfc4f/samples/sgsr2/code/main/application.cpp#L895-L994">escolhe
+uma saída para o blit final</a>. O <a
+href="https://github.com/eduaguiar122/snapdragon-gsr/blob/d926f074bcb9d714e179f1ce0fcb9ee2eeb5074e/sgsr/v2/README.md#L27-L29">fork
+do SGSR2</a> recomenda dois passes de fragmento para velocidade móvel.
+Três de compute priorizam qualidade. O custo real depende da GPU e do
+driver.</li>
+<li><strong>Uma adaptação promissora.</strong> <a
+href="https://github.com/eduaguiar122/snapdragon-gsr/blob/d926f074bcb9d714e179f1ce0fcb9ee2eeb5074e/sgsr/v2/include/glsl_2_pass_fs/sgsr2_convert.fs#L92-L113">Convert
+em fragmento</a> usa clipToPrevClip e profundidade na falta de
+velocidade válida. Fundir a reprojeção pode eliminar o campo
+intermediário de 9.331.200 bytes por quadro e sua releitura. Preservar o
+Z reverso, dilatação, rejeição por desoclusão, limites do viewport,
+teste contra profundidade anterior e confiança. O <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/gsr2/gsr2_convert.comp#L34-L60">código
+local</a> recebe anterior menos atual em pixels e converte com −2 por
+dimensão. Validar Y, jitter e posição de centro de pixel. A câmera não
+explica movimento independente de personagens, partículas ou
+transparências.</li>
+<li><strong>Peanuts Native.</strong> <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_dlss.c#L1-L13">vka_dlss.c</a>
+já substitui uma avaliação explícita de outro caminho NVN2. Aproveitar o
+tratamento de cor, a reutilização de recursos e o retorno seguro ao
+caminho simples. Os controles de nitidez e de histórico desse caminho
+não afinam a dev15 clássica, que fixa m2 e jitter zero. <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/gsr2/gsr2_convert.comp#L55">O
+conversor</a> comprime HDR e <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/gsr2/gsr2_upscale.comp#L139-L155">a
+saída de auditoria</a> limita RGB e põe diagnóstico em alfa. Ligar
+TS_OUT diretamente ao jogo pode alterar brilho ou mistura. Confirmar os
+efeitos do leitor original, o formato da view, exposição e sRGB antes da
+substituição.</li>
+<li><strong>Godot.</strong> O <a
+href="https://github.com/godotengine/godot/blob/4.4-stable/servers/rendering/renderer_rd/forward_clustered/render_forward_clustered.cpp#L2402-L2480">renderizador
+Forward+</a> escolhe reconstrução ou TAA em caminhos alternativos.
+Verificar se há filtragem redundante no jogo antes de remover qualquer
+passe. A existência de TAA em Age of Calamity não foi demonstrada.</li>
+<li><strong>AMD e OptiScaler.</strong> <a
+href="https://github.com/GPUOpen-Effects/FidelityFX-FSR2/blob/1680d1edd5c034f88ebbbb793d8b88f8842cf804/src/VK/UpscaleContext_FSR2_API.cpp#L202-L244">O
+exemplo FSR2 Vulkan</a> fornece tamanho ativo, movimento, jitter,
+reinício e máscaras por quadro. <a
+href="https://github.com/optiscaler/OptiScaler/blob/dc0e2a1fd339e009c32719690fe2ace31d894938/OptiScaler/upscalers/fsr2/FSR2Feature_Vk.cpp#L171">OptiScaler</a>
+também consulta as dimensões durante a avaliação. Reservar pelo máximo e
+atualizar a transformação por quadro. O tradutor NVN clássico precisa
+reconstruir o contrato que essas integrações recebem.</li>
+<li><strong>Polar.</strong> A <a
+href="https://github.com/eduaguiar122/Polar/blob/c4613d2e043ecb43ceb4b0db0de13403a192cd5b/dm/gfx/vk_android/vka_capture.c#L400">captura
+de recursos</a> serve de referência para identificar objetos e evitar
+repetições. Limitar a captura exaustiva à depuração. A identidade do
+objeto pode persistir enquanto os pixels mudam.</li>
+</ul>
+<h2 id="próximo-trabalho-e-critério-de-aceitação">5 · Próximo trabalho e
+critério de aceitação</h2>
+<ol type="1">
+<li><strong>Corrigir o relógio antes de otimizar.</strong> No quadro
+2093, Activate informou mais de 13 trilhões de µs. Os resets e
+timestamps diretos podem ficar fora da ordem do encoder. Seguir <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_exec.c#L2021">seg_write</a>
+para enfileirar os mesmos comandos com os argumentos copiados, associar
+por quadro, slot e geração, validar disponibilidade, ordem e intervalo
+externo. Ler após conclusão sem espera síncrona por quadro. <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_gprof.c#L1-L12">GPUPROF</a>
+pode conferir amostras raras num ensaio separado, pois sincroniza o
+encoder e interfere no tempo.</li>
+<li><strong>Separar investigação de jogo.</strong> Manter modo completo
+sob demanda. Na execução normal usar recursos já residentes na GPU
+quando usos e vida útil permitirem. Reservar somente o histórico
+necessário. Tirar grades, exportações, cópias de prova e confirmação
+tardia da decisão de desenhar. Pré-criar pipelines e descritores.
+Converter as <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android/vka_tex.c#L172-L189">barreiras
+globais</a> em dependências específicas somente após provar todos os
+leitores e escritores, inclusive a reutilização do histórico.</li>
+<li><strong>Manter a continuidade correta.</strong> Em 252 pares, 80
+foram encaminhados, 78 aceitos, 66 têm sequência sustentada pelas
+evidências e 63 contribuição temporal positiva. Os quadros 1806 e 2132
+perderam a validação. Descartar dependentes de histórico inválido,
+reiniciar em corte e usar a rota original em caso de ambiguidade. A
+validação da versão ao vivo precisa ocorrer antes do HUD no próprio
+quadro. O detector atual vê o HUD depois. Usar perfis verificados de
+produtor, leitor e destino com validação antecipada. Proteger a
+interface pela ordem de composição. Fotografias de saída e sequências
+com inimigos em movimento são necessárias para afirmar qualidade.</li>
+<li><strong>Comparar cinco modos.</strong> A usa a rota original sem
+coleta. B acrescenta apenas captura e movimento. C acrescenta SGSR2
+privado. D substitui a etapa identificada com dois passes de fragmento e
+sem coleta extensa. E repete D com três passes de compute. A, D e E
+precisam apresentar o mesmo tamanho e preservar a mesma composição. B−A
+estima a coleta, C−B o custo adicional privado. D−A e E−A decidem o
+ganho líquido. Comparar primeiro com o mesmo viewport e depois variar a
+resolução em separado.</li>
+<li><strong>Repetir com controle.</strong> Sugestão de ensaio com três
+repetições por rota em ordem alternada, mesmo save, câmera, combate,
+driver e ventilação. Separar criação a frio de execução aquecida.
+Relatar distribuição de área ativa, desenhos, clocks e limites, CPU por
+thread, tempo GPU, intervalos reais de apresentação p50/p90/p95/p99,
+quadros perdidos e energia por quadro se disponível. Identificar quadros
+novos e repetidos. O painel tem 16,67 ms por atualização. Perder uma das
+duas atualizações previstas pode elevar um intervalo a 50 ms. Exigir
+cadência sustentada e observar a cauda, inclusive durante transições,
+antes de introduzir geração de quadros.</li>
+</ol>
+<p><strong>Limite matemático.</strong> A área de 1440×810 já é 56,25% de
+1080p. Cair para 1280×720 pouparia no máximo 20,99% dos pixels dessa
+etapa quando ela parte de 810p. Se uma etapa inteiramente proporcional
+aos pixels custar 10 ms, a margem teórica nessa etapa é 2,10 ms. Em
+1184×666, impor 720p elevaria a área em cerca de 16,9%. Para ganhar
+tempo, o trabalho removido e a economia por redução de área precisam
+superar o custo de reprojeção, reconstrução, sincronização e composição
+adicional. Um ganho de GPU não implica redução equivalente em simulação,
+gravação de comandos ou energia.</p>
+<h2 id="reprodutibilidade">Reprodutibilidade</h2>
+<p>Código local <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/060878e72902fa78f3271010f0a5971707a11dcf/dm/gfx/vk_android">060878e7</a>
+e <a
+href="https://github.com/eduaguiar122/peanuts-native/blob/79f7e2828b7455277c8469ca8262ec6eabe383aa/peanuts-docs/reference/tdk15/audit/README.md">auditoria
+de integridade</a> em 79f7e282. Jogo 01002B00111A2000, versão 327680,
+Build ID C3CF52BF2B05D731. Logs 053624 e 072745 e captura TDK final
+4164940. Somente dados já existentes. Nenhum teste novo no telefone ou
+no driver de sistema.</p>
+<p>O pacote inclui janelas.py e janelas.csv. Execute
+<code>python3 janelas.py "log dev14.txt" "log dev15.txt" &gt; nova.csv</code>
+com os arquivos originais. Cada linha equivale a um relatório pace. Os
+campos de tempo são ms, exceto segundos. As contagens do encoder são
+médias por quadro. O marco de reenvios é o último valor divulgado por
+sessão, repetido em cada linha. Os campos em bytes são estimativas
+nominais por janela, sem HDR copiado. O script é específico das builds
+dev14 e dev15. Ele não substitui a conferência de integridade do ZIP por
+tdk_audit.py. Uma célula vazia significa dado
+indisponível.</p></main></body></html>
