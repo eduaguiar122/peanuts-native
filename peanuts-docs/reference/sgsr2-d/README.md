@@ -7,7 +7,7 @@ Age of Calamity, 1440×810 → 1920×1080 a 30 fps. Esta pasta reúne o trabalho
 | 1. Especificação, com cruzamento das referências e perguntas | [1-especificacao.md](1-especificacao.md), [precision.py](precision.py) | Pronta. As perguntas P1–P5 seguem os padrões indicados até haver resposta |
 | 2. Protótipo interativo da UI e da lógica por quadro | [2-prototipo.html](2-prototipo.html), [2-prototipo.test.cjs](2-prototipo.test.cjs) | Pronto. 15 verificações em 3 tamanhos de tela passam |
 | 3. Tarefas | [3-tarefas.md](3-tarefas.md) | Pronta: D0–D8 |
-| 4. Implementação e ajustes | Commits das tarefas, cada um com o seu teste | A começar por D0 e D1 |
+| 4. Implementação e ajustes | Commits das tarefas, cada um com o seu teste | D4 (controlador) feito: `vka_sgsr2d_ctl.h` reproduz o protótipo quadro a quadro em `run.sh`. Próximas: D0 e D1 |
 | 5. Revisão contra os critérios de reinício | Seção 8 da especificação ("Quando reiniciar") | Em G4, com o teste no aparelho, e antes disso sempre que uma tarefa derrubar uma premissa |
 
 ## Como rodar

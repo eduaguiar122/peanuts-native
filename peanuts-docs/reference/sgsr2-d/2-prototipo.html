@@ -162,7 +162,7 @@ function render(){
   if(!scaleOk){ s.innerHTML = "<b>GSR 2 off:</b> needs 810p → 1080p (this run: "+scaleName(runScale)+")"; $("n-sgsr").className="node off"; return; }
   if(!last){ s.innerHTML = "<b>GSR 2 temporal:</b> waiting for the first frame"; $("n-sgsr").className="node"; return; }
   const top = Object.entries(last.st.counts).sort((a,b)=>b[1]-a[1])[0];
-  const label = {producer:"no 3D scene (menu or loading)", reader:"no scaling pass", reader_aa:"the game's pass also anti-aliases (left to the game)", depth:"no depth", camera:"camera not read"};
+  const label = {producer:"no 3D scene (menu or loading)", reader:"no scaling pass", reader_aa:"the game's pass also anti-aliases (left to the game)", depth:"no depth", camera:"camera slot not confirmed yet"};
   if(last.st.suspended) s.innerHTML = "<b>GSR 2 paused:</b> the GPU is at its limit ("+last.mhz+" MHz cap); the game's scaling until there is room";
   else if(last.ranPct < 50 && top) s.innerHTML = "<b>GSR 2 mostly idle:</b> "+label[top[0]];
   else s.innerHTML = "<b>GSR 2 temporal:</b> 1440×810 → 1920×1080 · "+last.ms.toFixed(1)+" ms · "+last.ranPct.toFixed(0)+"% of frames";

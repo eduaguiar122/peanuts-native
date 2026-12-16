@@ -30,7 +30,7 @@ Os shaders de `gsr2/` não fazem parte da cadeia `dmsh_*`/`vk_android_*`. Mesmo 
 ### D1. Identificação leve e câmera na GPU (R5) · G2
 
 - **D1a, identificação:** a cada quadro, sem fases, reconhecer o prepass de profundidade (D24S8 1440×810), o produtor (B10G11R11 1440×810), o leitor (um draw que amostra só o produtor e grava RGBA8 1920×1080) e o slot do UBO da câmera. A lógica é a do perfil do kit (`TD_SEEK` e assinatura do shader), sem o anel nem o ZIP. O slot (binding e offset) só é aceito depois que a decodificação pós-cerca (`vt_decode`) confirmar o mesmo slot em N quadros seguidos.
-- **D1b, `sgsr2d_camera.comp`:** uma invocação, despachada em `vka_rp_end` do produtor. Lê 16 floats do UBO do jogo no slot travado, aplica `vt_decode` (as mesmas tolerâncias), Gauss-Jordan em float32 com pivoteamento parcial ([precision.py](precision.py): erro máximo de 0,08 px) e `vt_raster_matrix`. Grava `clipToPrevClip` e a matriz atual num buffer próprio, com dois slots alternados, e um código de falha.
+- **D1b, `sgsr2d_camera.comp`:** uma invocação, despachada em `vka_rp_end` do produtor. Lê 16 floats do UBO do jogo no slot travado, aplica `vt_decode` (as mesmas tolerâncias), Gauss-Jordan em float32 com pivoteamento parcial ([precision.py](precision.py): erro máximo de 0,08 px) e `vt_raster_matrix`. Grava `clipToPrevClip` e a matriz atual num buffer próprio, com dois slots alternados, e as flags de reset. As flags são: câmera que não decodifica, ou corte, quando o eixo de visão gira mais de 0,25 rad ou a focal muda mais de 10%. Os passes seguintes leem essas flags junto com o reset da CPU.
 - **Verificação:** teste no lavapipe com o UBO escrito pela GPU (`vkCmdUpdateBuffer`) nos casos de `precision.py`, contra `vt_reproject` em double. O erro de reprojeção deve ficar em até 0,1 px numa grade de pontos, e uma matriz inválida deve gerar o código de falha. **Critério de reinício (seção 8, item 2), conferido em G4:** no aparelho, a câmera da GPU diverge da decodificação pós-cerca em mais de 0,1 px no p99.
 
 ### D2. Variante de conversão com movimento de câmera (R4) · G2
@@ -49,13 +49,13 @@ Os shaders de `gsr2/` não fazem parte da cadeia `dmsh_*`/`vk_android_*`. Mesmo 
 
 ### D4. Controlador: gates, guarda, resets e log (R7–R9, R15, R16) · G2
 
-- Criar `vka_sgsr2d_ctl.h`, em C puro, como port de `decide()` do protótipo:
+- **Feito:** `vka_sgsr2d_ctl.h`, em C puro, é o port de `decide()` do protótipo. O teste de host `dm/host/tests/temporal/sgsr2d_ctl.c`, rodado por `run.sh`, reproduz as contagens do protótipo quadro a quadro nos sete cenários. Regras:
   - **Guarda:** p90 de uma janela de 60 quadros contra 33,33 ms, retomada com folga de 2 ms em duas janelas.
-  - **Resets:** primeiro quadro, corte de câmera (elemento variando mais de 0,25, como no pinyon-shift), tamanho da alocação, lacuna depois de uma queda (`gap`) e volta da guarda (`resume`).
-  - **Tempo da guarda:** o tempo de GPU do quadro já medido pelo replay, mais os timestamps dos passes do D.
-- **R16:** na primeira vez que o leitor é visto, contar no SPIR-V traduzido as amostragens da textura do produtor. Se houver `OpImageFetch` ou `OpImageQuerySize*` nela (a troca por uma imagem maior mudaria o resultado) ou mais de uma amostragem (AA), o gate `reader` ou `reader_aa` fica ligado na sessão. Gravar uma linha de log.
-- **R15:** uma linha a cada 300 quadros, no formato do protótipo.
-- **Verificação:** teste de host em `dm/host/tests/temporal/` com as mesmas séries do teste do protótipo, cujos resultados devem coincidir:
+  - **Resets na CPU:** primeiro quadro, descontinuidade conhecida, tamanho da alocação, lacuna depois de uma queda (`gap`) e volta da guarda (`resume`). Os resets feitos pela GPU (corte e câmera que não decodifica, D1b) são contados depois da cerca (`sd_gpu_note`).
+  - **Tempo da guarda:** o tempo de GPU do quadro já medido pelo replay, mais os timestamps dos passes do D. A entrada é `est_ms`, ligada em D3.
+- **Falta, R16:** na primeira vez que o leitor é visto, contar no SPIR-V traduzido as amostragens da textura do produtor. Se houver `OpImageFetch` ou `OpImageQuerySize*` nela (a troca por uma imagem maior mudaria o resultado) ou mais de uma amostragem (AA), o gate `reader` ou `reader_aa` fica ligado na sessão. Gravar uma linha de log.
+- **R15:** `sd_log` monta a linha no formato do protótipo. Falta chamá-la a cada 300 quadros, em D3.
+- **Verificação:** teste de host com as mesmas séries do teste do protótipo, com resultados idênticos:
   - exploração a 422 MHz;
   - guarda a 366 MHz;
   - aquecimento 1000 → 366 → 834, com um `resume` e um `gap`;

@@ -5,6 +5,9 @@ cd "$(dirname "$0")"
 src=$PWD
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# The mode D controller (vka_sgsr2d_ctl.h) against the prototype's series: no Vulkan needed
+${CC:-cc} -std=c11 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -O2 -ffp-contract=off sgsr2d_ctl.c -lm -o "$work/sgsr2d_ctl"
+"$work/sgsr2d_ctl"
 for f in camera_motion.comp ../../../gfx/vk_android/gsr2/gsr2_convert.comp ../../../gfx/vk_android/gsr2/gsr2_activate.comp ../../../gfx/vk_android/gsr2/gsr2_upscale.comp; do
     out="$work/$(basename "$f").spv"
     glslc "$f" -o "$out"
